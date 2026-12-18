@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Label Scanner</title>
+
+    <style>
+        :root {
+            --bg-start: #eef2ff;
+            --bg-end: #f0fbfc;
+            --fg: #1a1d2e;
+            --fg-muted: #6b7280;
+            --fg-faint: #9ca3af;
+            --primary: #0891b2;
+            --primary-light: #06b6d4;
+            --primary-dark: #0e7490;
+            --border: #e5e7eb;
+            --surface: #ffffff;
+            --success-bg: #ecfdf5;
+            --success-fg: #047857;
+            --warn-bg: #fffbeb;
+            --warn-fg: #92400e;
+            --error-bg: #fef2f2;
+            --error-fg: #b91c1c;
+            --shadow-md: 0 4px 16px rgba(15, 23, 42, 0.08);
+            --shadow-lg: 0 20px 45px rgba(15, 23, 42, 0.12);
+            --radius: 16px;
+            --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: var(--font);
+            color: var(--fg);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 40px 20px;
+            background: radial-gradient(circle at 20% 20%, var(--bg-start), var(--bg-end) 70%);
+        }
+
+        .card {
+            width: 100%;
+            max-width: 560px;
+            background: var(--surface);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-lg);
+            padding: 40px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 28px;
+        }
+
+        .header .icon {
+            font-size: 34px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--primary-light), var(--primary));
+            margin-bottom: 14px;
+        }
+
+        .header h1 {
+            font-size: 22px;
+            margin: 0 0 6px;
+        }
+
+        .header p {
+            margin: 0;
+            color: var(--fg-muted);
+            font-size: 14px;
+        }
+
+        /* Drop zone */
+        .dropzone {
+            border: 2px dashed var(--border);
+            border-radius: var(--radius);
+            padding: 32px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color 0.2s ease, background 0.2s ease;
+            position: relative;
+        }
+
+        .dropzone:hover,
+        .dropzone.dragover {
+            border-color: var(--primary);
+            background: #f0fdfe;
+        }
+
+        .dropzone input[type="file"] {
+            position: absolute;
+            inset: 0;
+            opacity: 0;
+            cursor: pointer;
+            width: 100%;
+            height: 100%;
+        }
+
+        .dropzone .dz-icon {
+            font-size: 30px;
+            margin-bottom: 8px;
+        }
+
+        .dropzone .dz-title {
+            font-weight: 600;
+            font-size: 15px;
+            margin-bottom: 4px;
+        }
+
+        .dropzone .dz-hint {
+            font-size: 13px;
+            color: var(--fg-muted);
+        }
+
+        /* Preview + results */
+        .preview-section {
+            display: none;
+            margin-top: 24px;
+            gap: 20px;
+        }
+
+        .preview-section.visible {
+            display: flex;
+            flex-wrap: wrap;
+        }
+
+        .preview-img-wrap {
+            position: relative;
+            flex-shrink: 0;
+        }
+
+        .preview-img {
+            width: 150px;
+            height: 150px;
+            object-fit: cover;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            display: block;
+        }
+
+        .preview-remove {
+            position: absolute;
+            top: -8px;
+            right: -8px;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: var(--fg);
+            color: white;
+            border: 2px solid white;
+            cursor: pointer;
+            font-size: 14px;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .results {
+            flex: 1;
+            min-width: 200px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            justify-content: center;
+        }
+
+        .result-item {
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 14px;
+        }
+
+        .result-label {
+            display: block;
+            font-size: 12px;
+            color: var(--fg-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            margin-bottom: 4px;
+        }
+
+        .result-value {
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--fg);
+        }
+
+        .result-value.pending {
+            color: var(--fg-faint);
+            font-weight: 500;
+        }
+
+        /* Scan button */
+        .scan-btn {
+            width: 100%;
+            margin-top: 22px;
+            padding: 13px;
+            font-size: 15px;
+            font-weight: 600;
+            background: linear-gradient(135deg, var(--primary-light), var(--primary));
+            color: white;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: opacity 0.2s ease, transform 0.05s ease;
+        }
+
+        .scan-btn:hover {
+            opacity: 0.92;
+        }
+
+        .scan-btn:active {
+            transform: scale(0.99);
+        }
+
+        .scan-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        /* Status banner */
+        .status {
+            display: none;
+            margin-top: 16px;
+            padding: 12px 14px;
+            border-radius: 10px;
+            font-size: 13px;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status.visible {
+            display: flex;
+        }
+
+        .status.info {
+            background: #eff6ff;
+            color: #1d4ed8;
+        }
+
+        .status.success {
+            background: var(--success-bg);
+            color: var(--success-fg);
+        }
+
+        .status.warn {
+            background: var(--warn-bg);
+            color: var(--warn-fg);
+        }
+
+        .status.error {
+            background: var(--error-bg);
+            color: var(--error-fg);
+        }
+
+        .spinner {
+            width: 14px;
+            height: 14px;
+            border: 2px solid rgba(29, 78, 216, 0.25);
+            border-top-color: #1d4ed8;
+            border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+            flex-shrink: 0;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="card">
+        <div class="header">
+            <div class="icon">📷</div>
+            <h1>Scan Appliance Label</h1>
+            <p>Upload a photo of the rating plate to instantly read the model number, brand, and appliance type</p>
+        </div>
+
+        <div class="dropzone" id="dropzone">
+            <input type="file" id="modelImage" accept="image/*">
+            <div class="dz-icon">🖼️</div>
+            <div class="dz-title">Click to upload or drag & drop</div>
+            <div class="dz-hint">JPG, PNG or WEBP — up to 8MB</div>
+        </div>
+
+        <div class="preview-section" id="previewSection">
+            <div class="preview-img-wrap">
+                <img id="previewImg" class="preview-img" alt="Uploaded label">
+                <button type="button" class="preview-remove" id="removeBtn" title="Remove image">✕</button>
+            </div>
+
+            <div class="results">
+                <div class="result-item">
+                    <span class="result-label">Model Number</span>
+                    <span class="result-value pending" id="extractedModel">Not scanned yet</span>
+                </div>
+
+                <div class="result-item">
+                    <span class="result-label">Brand</span>
+                    <span class="result-value pending" id="extractedBrand">Not scanned yet</span>
+                </div>
+
+                <div class="result-item">
+                    <span class="result-label">Appliance Type</span>
+                    <span class="result-value pending" id="extractedAppliance">Not scanned yet</span>
+                </div>
+            </div>
+        </div>
+
+        <button class="scan-btn" id="scanBtn" onclick="scanModelImage()" disabled>Scan Image</button>
+
+        <div class="status" id="statusBox"></div>
+    </div>
+
+    <script>
+        const BASE_URL = "{{BASE_URL}}";
+
+        const dropzone = document.getElementById("dropzone");
+        const fileInput = document.getElementById("modelImage");
+        const previewSection = document.getElementById("previewSection");
+        const previewImg = document.getElementById("previewImg");
+        const scanBtn = document.getElementById("scanBtn");
+        const statusBox = document.getElementById("statusBox");
+        const extractedModel = document.getElementById("extractedModel");
+        const extractedBrand = document.getElementById("extractedBrand");
+        const extractedAppliance = document.getElementById("extractedAppliance");
+        const removeBtn = document.getElementById("removeBtn");
+
+        // Tracks the in-flight scan request so a newly selected image can cancel it
+        let activeScanController = null;
+
+        function setStatus(type, message) {
+            if (!message) {
+                statusBox.className = "status";
+                statusBox.innerHTML = "";
+                return;
+            }
+            const spinner = type === "info" ? '<div class="spinner"></div>' : "";
+            statusBox.className = `status visible ${type}`;
+            statusBox.innerHTML = `${spinner}<span>${message}</span>`;
+        }
+
+        function resetResults() {
+            extractedModel.textContent = "Not scanned yet";
+            extractedModel.classList.add("pending");
+
+            extractedBrand.textContent = "Not scanned yet";
+            extractedBrand.classList.add("pending");
+
+            extractedAppliance.textContent = "Not scanned yet";
+            extractedAppliance.classList.add("pending");
+        }
+
+        function loadImage(file) {
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                previewImg.src = e.target.result;
+                previewSection.classList.add("visible");
+                scanBtn.disabled = false;
+                resetResults();
+                setStatus(null);
+                // Auto-start scanning as soon as the image is loaded
+                scanModelImage(file);
+            };
+            reader.readAsDataURL(file);
+        }
+
+        fileInput.addEventListener("change", () => loadImage(fileInput.files[0]));
+
+        // Drag & drop support
+        ["dragenter", "dragover"].forEach((evt) => {
+            dropzone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                dropzone.classList.add("dragover");
+            });
+        });
+
+        ["dragleave", "drop"].forEach((evt) => {
+            dropzone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                dropzone.classList.remove("dragover");
+            });
+        });
+
+        dropzone.addEventListener("drop", (e) => {
+            const file = e.dataTransfer.files[0];
+            if (file) {
+                fileInput.files = e.dataTransfer.files;
+                loadImage(file);
+            }
+        });
+
+        removeBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (activeScanController) {
+                activeScanController.abort();
+                activeScanController = null;
+            }
+            fileInput.value = "";
+            previewSection.classList.remove("visible");
+            scanBtn.disabled = true;
+            setStatus(null);
+        });
+
+        async function scanModelImage(file) {
+            file = file || fileInput.files[0];
+            if (!file) {
+                setStatus("warn", "Please choose an image first.");
+                return;
+            }
+
+            // Cancel any scan already in flight — the newly selected image wins
+            if (activeScanController) {
+                activeScanController.abort();
+            }
+            const controller = new AbortController();
+            activeScanController = controller;
+
+            scanBtn.disabled = true;
+            setStatus("info", "Reading label…");
+
+            try {
+                const formData = new FormData();
+                formData.append("image", file);
+
+                const response = await fetch(`${BASE_URL}/extract-model-info`, {
+                    method: "POST",
+                    body: formData,
+                    signal: controller.signal
+                });
+
+                const data = await response.json();
+
+                // If a newer scan has since started, ignore this stale response
+                if (controller.signal.aborted || activeScanController !== controller) {
+                    return;
+                }
+                activeScanController = null;
+                scanBtn.disabled = false;
+
+                if (data.error) {
+                    setStatus("error", data.error);
+                    return;
+                }
+
+                extractedModel.textContent = data.model_number || "Not found";
+                extractedModel.classList.toggle("pending", !data.model_number);
+
+                extractedBrand.textContent = data.brand || "Not found";
+                extractedBrand.classList.toggle("pending", !data.brand);
+
+                extractedAppliance.textContent = data.appliance_type || "Not found";
+                extractedAppliance.classList.toggle("pending", !data.appliance_type);
+
+                if (
+                    !data.model_number &&
+                    !data.brand &&
+                    !data.appliance_type
+                ) {
+                    setStatus("warn", "Couldn't read the label clearly. Try a closer, well-lit photo.");
+                } else {
+                    setStatus("success", "Label read successfully.");
+                }
+            } catch (err) {
+                if (err.name === "AbortError" || activeScanController !== controller) {
+                    // Superseded by a newer image selection — nothing to report
+                    return;
+                }
+                activeScanController = null;
+                scanBtn.disabled = false;
+                setStatus("error", "Scan failed — server error.");
+            }
+        }
+    </script>
+
+</body>
+
+</html>

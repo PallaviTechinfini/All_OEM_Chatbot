@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <title>Compatibility Checker</title>
+
+  <style>
+    :root {
+      --bg: #f8f9fc;
+      --bg-surface: #ffffff;
+      --fg: #1a1d2e;
+      --fg-muted: #6b7280;
+      --primary: #0891b2;
+      --primary-light: #06b6d4;
+      --border: #e5e7eb;
+      --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.08);
+      --radius: 12px;
+      --font-display: 'Inter', sans-serif;
+    }
+
+    body {
+      font-family: var(--font-display);
+      background: var(--bg);
+      color: var(--fg);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+
+    /* Card */
+    .container {
+      background: white;
+      padding: 30px;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-md);
+      width: 400px;
+    }
+
+    h2 {
+      margin-bottom: 20px;
+    }
+
+    /* Inputs */
+    .input-group {
+      margin-bottom: 15px;
+    }
+
+    input {
+      width: 100%;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      outline: none;
+    }
+
+    input:focus {
+      border-color: var(--primary);
+    }
+
+    /* Button */
+    button {
+      width: 100%;
+      padding: 12px;
+      background: var(--primary);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: var(--primary-light);
+    }
+
+    /* Result */
+    .result {
+      margin-top: 20px;
+      padding: 15px;
+      border-radius: 8px;
+      display: none;
+    }
+
+    .result.success {
+      background: #e6fffa;
+      color: #065f46;
+    }
+
+    .result.fail {
+      background: #fee2e2;
+      color: #7f1d1d;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="container">
+    <h2>🔍 Compatibility Checker</h2>
+
+    <div class="input-group">
+      <input id="partNumber" placeholder="Part Number (Required)">
+    </div>
+
+    <div class="input-group">
+      <input id="modelNumber" placeholder="Model Number (Required)">
+    </div>
+
+    <div class="input-group">
+      <input id="partBrand" placeholder="Part Brand (Optional)">
+    </div>
+
+    <div class="input-group">
+      <input id="modelBrand" placeholder="Model Brand (Optional)">
+    </div>
+
+    <button onclick="checkCompatibility()">Check Compatibility</button>
+
+    <div id="resultBox" class="result"></div>
+  </div>
+
+  <script>
+    const BASE_URL = "{{BASE_URL}}"
+    async function checkCompatibility() {
+      const part_number = document.getElementById("partNumber").value.trim();
+      const model_number = document.getElementById("modelNumber").value.trim();
+      const part_brand = document.getElementById("partBrand").value.trim();
+      const model_brand = document.getElementById("modelBrand").value.trim();
+
+      if (!part_number || !model_number) {
+        alert("Part Number and Model Number are required!");
+        return;
+      }
+
+      const resBox = document.getElementById("resultBox");
+      resBox.style.display = "block";
+      resBox.innerHTML = "⏳ Checking...";
+      resBox.className = "result";
+
+      try {
+        const response = await fetch(`${BASE_URL}/check-compatibility`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            part_number,
+            model_number,
+            part_brand,
+            model_brand
+          })
+        });
+
+        const data = await response.json();
+        console.log(data)
+
+        if (data.error) {
+          resBox.innerHTML = "❌ Error: " + data.error;
+          resBox.className = "result fail";
+          return;
+        }
+
+        if (data.compatible === "YES") {
+          resBox.className = "result success";
+          resBox.innerHTML = `
+        ✅ Compatible<br>
+       
+      `;
+        } else {
+          resBox.className = "result fail";
+          resBox.innerHTML = `
+        ❌ Not Compatible<br>
+        
+      `;
+        }
+
+      } catch (err) {
+        resBox.innerHTML = "❌ Server error";
+        resBox.className = "result fail";
+      }
+    }
+  </script>
+
+</body>
+
+</html>

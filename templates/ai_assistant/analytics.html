@@ -1,0 +1,3181 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Parts Assistant — Analytics</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script
+        src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+        rel="stylesheet">
+    <style>
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        :root {
+            /* Soft pastel theme — mint / sky / lavender, teal accents */
+            --bg: #f4fbfc;
+            --bg-grad:
+                radial-gradient(1100px 600px at 0% 0%, #dff3f7 0%, transparent 60%),
+                radial-gradient(900px 600px at 100% 0%, #e8f4f0 0%, transparent 55%),
+                radial-gradient(900px 600px at 100% 100%, #f0e8f6 0%, transparent 55%),
+                radial-gradient(900px 600px at 0% 100%, #e3f1fb 0%, transparent 55%),
+                #f4fbfc;
+            --grid-line: rgba(13, 148, 159, .06);
+
+            --surface: #ffffff;
+            --surface2: #f6fbfc;
+            --surface3: #eef6f8;
+            --border: #dfeaee;
+            --border-strong: #c8d8dd;
+
+            --text: #0b1f2a;
+            --text-mid: #38566a;
+            --text-dim: #6b8493;
+            --text-faint: #9eb2bd;
+
+            /* Teal / cyan accent system from hero */
+            --accent: #0aa6b4;
+            --accent-2: #0891a8;
+            --accent-3: #14b8c4;
+            --warn: #f59e0b;
+            --danger: #ef4444;
+            --success: #10b981;
+
+            --blue: #0aa6b4;
+            --blue-soft: #defafd;
+            --purple: #8b5cf6;
+            --purple-soft: #f1ebfe;
+            --red: #f43f5e;
+            --red-soft: #ffeef1;
+            --green: #10b981;
+            --green-soft: #d9f7ea;
+            --amber: #f59e0b;
+            --amber-soft: #fef3d6;
+
+            --font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            --mono: 'JetBrains Mono', ui-monospace, monospace;
+
+            --shadow-xs: 0 1px 2px rgba(15, 23, 42, .04);
+            --shadow-sm: 0 1px 2px rgba(15, 23, 42, .04), 0 2px 6px rgba(15, 23, 42, .04);
+            --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px -8px rgba(15, 23, 42, .12);
+            --shadow-lg: 0 20px 60px -15px rgba(15, 23, 42, .25);
+
+            --radius: 16px;
+            --radius-md: 12px;
+            --radius-sm: 8px;
+        }
+
+        html,
+        body {
+            height: 100%;
+        }
+
+        body {
+            background: var(--bg-grad);
+            color: var(--text);
+            font-family: var(--font);
+            line-height: 1.5;
+            min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            position: relative;
+        }
+
+        /* Subtle grid overlay like the hero screenshot */
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            background-image:
+                linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+                linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+            background-size: 56px 56px;
+            pointer-events: none;
+            z-index: 0;
+            mask-image: radial-gradient(ellipse at center, #000 30%, transparent 90%);
+            -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 90%);
+        }
+
+        .header,
+        .main,
+        .modal-overlay {
+            position: relative;
+            z-index: 1;
+        }
+
+        /* ── Header ─────────────────────────────────────────── */
+        .header {
+            background: rgba(255, 255, 255, 0.78);
+            backdrop-filter: saturate(180%) blur(18px);
+            -webkit-backdrop-filter: saturate(180%) blur(18px);
+            border-bottom: 1px solid var(--border);
+            padding: 0 32px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            height: 68px;
+            position: sticky;
+            top: 0;
+            z-index: 50;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .logo-mark {
+            width: 40px;
+            height: 40px;
+            background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+            border-radius: 11px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 6px 20px -6px rgba(10, 166, 180, .55), inset 0 1px 0 rgba(255, 255, 255, .25);
+            position: relative;
+        }
+
+        .logo-mark::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: 11px;
+            border: 1px solid rgba(255, 255, 255, .18);
+        }
+
+        .logo-mark svg {
+            width: 20px;
+            height: 20px;
+            stroke: white;
+            fill: none;
+            stroke-width: 2.2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .header-title {
+            font-size: 15px;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+        }
+
+        .header-sub {
+            font-size: 11.5px;
+            color: var(--text-dim);
+            font-weight: 500;
+            letter-spacing: .02em;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .live-dot {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 11.5px;
+            color: var(--text-mid);
+            font-weight: 500;
+            padding: 6px 12px;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 99px;
+            font-family: var(--mono);
+        }
+
+        .live-dot i {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--success);
+            box-shadow: 0 0 0 0 rgba(16, 185, 129, .5);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(16, 185, 129, .55);
+            }
+
+            70% {
+                box-shadow: 0 0 0 8px rgba(16, 185, 129, 0);
+            }
+
+            100% {
+                box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+            }
+        }
+
+        /* Range segmented control */
+        .range-tabs {
+            display: flex;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 3px;
+            position: relative;
+        }
+
+        .range-tab {
+            padding: 7px 18px;
+            font-size: 12.5px;
+            font-weight: 500;
+            font-family: var(--font);
+            border: none;
+            background: transparent;
+            color: var(--text-dim);
+            border-radius: 7px;
+            cursor: pointer;
+            transition: color .2s;
+            position: relative;
+            z-index: 2;
+            letter-spacing: -.005em;
+        }
+
+        .range-tab.active {
+            color: var(--text);
+            background: var(--surface);
+            box-shadow: var(--shadow-xs), 0 1px 0 rgba(15, 23, 42, .04);
+        }
+
+        .range-tab:hover:not(.active) {
+            color: var(--text-mid);
+        }
+
+        /* ── Layout ─────────────────────────────────────────── */
+        .main {
+            max-width: 1320px;
+            margin: 0 auto;
+            padding: 36px 32px 80px;
+        }
+
+        .page-title-block {
+            margin-bottom: 36px;
+        }
+
+        .page-title {
+            font-size: 38px;
+            font-weight: 800;
+            letter-spacing: -0.035em;
+            color: var(--text);
+            line-height: 1.05;
+            text-transform: none;
+        }
+
+        .page-title .accent {
+            background: linear-gradient(135deg, var(--accent) 0%, var(--accent-3) 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .page-subtitle {
+            font-size: 14.5px;
+            color: var(--text-mid);
+            margin-top: 10px;
+            max-width: 640px;
+        }
+
+        .section-label {
+            font-size: 10.5px;
+            font-weight: 600;
+            letter-spacing: 1.6px;
+            text-transform: uppercase;
+            color: var(--text-faint);
+            margin-bottom: 14px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .section-label::after {
+            content: "";
+            flex: 1;
+            height: 1px;
+            background: linear-gradient(to right, var(--border), transparent);
+        }
+
+        /* ── Stat cards ─────────────────────────────────────── */
+        .stat-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+            gap: 18px;
+            margin-bottom: 36px;
+        }
+
+        .stat-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 24px;
+            box-shadow: var(--shadow-xs);
+            position: relative;
+            overflow: hidden;
+            transition: transform .25s ease, box-shadow .25s ease, border-color .25s;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-3px);
+            box-shadow: var(--shadow);
+            border-color: var(--border-strong);
+        }
+
+        .stat-card::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(400px 120px at 100% 0%, var(--accent-soft, transparent), transparent 70%);
+            pointer-events: none;
+            opacity: .9;
+        }
+
+        .stat-card.c-blue {
+            --accent-color: var(--blue);
+            --accent-soft: rgba(10, 166, 180, .08);
+        }
+
+        .stat-card.c-purple {
+            --accent-color: var(--purple);
+            --accent-soft: rgba(124, 58, 237, .08);
+        }
+
+        .stat-card.c-red {
+            --accent-color: var(--red);
+            --accent-soft: rgba(225, 29, 72, .07);
+        }
+
+        .stat-card.c-green {
+            --accent-color: var(--green);
+            --accent-soft: rgba(16, 185, 129, .08);
+        }
+
+        .stat-card.c-amber {
+            --accent-color: var(--amber);
+            --accent-soft: rgba(245, 158, 11, .09);
+        }
+
+        .stat-row-top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            margin-bottom: 18px;
+            position: relative;
+        }
+
+        .stat-icon-wrap {
+            width: 40px;
+            height: 40px;
+            border-radius: 11px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--surface3);
+            border: 1px solid var(--border);
+        }
+
+        .c-blue .stat-icon-wrap {
+            background: var(--blue-soft);
+            border-color: rgba(10, 166, 180, .15);
+        }
+
+        .c-purple .stat-icon-wrap {
+            background: var(--purple-soft);
+            border-color: rgba(124, 58, 237, .15);
+        }
+
+        .c-red .stat-icon-wrap {
+            background: var(--red-soft);
+            border-color: rgba(225, 29, 72, .15);
+        }
+
+        .c-green .stat-icon-wrap {
+            background: var(--green-soft);
+            border-color: rgba(16, 185, 129, .18);
+        }
+
+        .c-amber .stat-icon-wrap {
+            background: var(--amber-soft);
+            border-color: rgba(245, 158, 11, .2);
+        }
+
+        .c-green .stat-icon-wrap svg {
+            stroke: var(--green);
+        }
+
+        .c-amber .stat-icon-wrap svg {
+            stroke: var(--amber);
+        }
+
+        .stat-icon-wrap svg {
+            width: 18px;
+            height: 18px;
+            fill: none;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .c-blue .stat-icon-wrap svg {
+            stroke: var(--blue);
+        }
+
+        .c-purple .stat-icon-wrap svg {
+            stroke: var(--purple);
+        }
+
+        .c-red .stat-icon-wrap svg {
+            stroke: var(--red);
+        }
+
+        .stat-trend {
+            font-size: 11px;
+            font-weight: 600;
+            font-family: var(--mono);
+            padding: 4px 9px;
+            border-radius: 99px;
+            background: var(--surface3);
+            color: var(--text-dim);
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            border: 1px solid var(--border);
+        }
+
+        .stat-trend.up {
+            background: rgba(16, 185, 129, .08);
+            color: var(--success);
+            border-color: rgba(16, 185, 129, .18);
+        }
+
+        .stat-trend.down {
+            background: rgba(239, 68, 68, .08);
+            color: var(--danger);
+            border-color: rgba(239, 68, 68, .18);
+        }
+
+        .stat-trend svg {
+            width: 11px;
+            height: 11px;
+        }
+
+        .stat-num {
+            font-size: 38px;
+            font-weight: 700;
+            line-height: 1;
+            font-family: var(--font);
+            letter-spacing: -0.025em;
+            margin-bottom: 6px;
+            color: var(--text);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .stat-label {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text);
+            letter-spacing: -.005em;
+        }
+
+        .stat-sub {
+            font-size: 12.5px;
+            color: var(--text-dim);
+            margin-top: 3px;
+            font-weight: 400;
+        }
+
+        /* ── Chart card ─────────────────────────────────────── */
+        .chart-section {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 26px 28px 22px;
+            margin-bottom: 36px;
+            box-shadow: var(--shadow-xs);
+        }
+
+        .chart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 22px;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+
+        .chart-header h2 {
+            font-size: 16px;
+            font-weight: 600;
+            letter-spacing: -.01em;
+        }
+
+        .chart-header p {
+            font-size: 13px;
+            color: var(--text-dim);
+            margin-top: 4px;
+        }
+
+        .chart-legend {
+            display: flex;
+            gap: 18px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 12px;
+            color: var(--text-mid);
+            font-weight: 500;
+            padding: 6px 10px;
+            border-radius: 8px;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+        }
+
+        .legend-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            box-shadow: 0 0 0 3px color-mix(in oklab, currentColor 12%, transparent);
+        }
+
+        .chart-wrap {
+            height: 280px;
+            position: relative;
+        }
+
+        .chart-wrap.tall {
+            height: 340px;
+        }
+
+        .chart-hint {
+            font-size: 11.5px;
+            color: var(--text-faint);
+            text-align: right;
+            margin-top: 12px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            justify-content: flex-end;
+            font-style: italic;
+        }
+
+        /* ── Sessions panel ────────────────────────────────── */
+        .sessions-panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-xs);
+            overflow: hidden;
+        }
+
+        .sessions-panel-header {
+            padding: 22px 26px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .sessions-panel-header h2 {
+            font-size: 16px;
+            font-weight: 600;
+            letter-spacing: -.01em;
+        }
+
+        .sessions-panel-header p {
+            font-size: 12.5px;
+            color: var(--text-dim);
+            margin-top: 3px;
+        }
+
+        .sessions-panel-tools {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .search-box {
+            position: relative;
+            display: flex;
+            align-items: center;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            padding: 6px 12px 6px 32px;
+            transition: border-color .15s, background .15s;
+            min-width: 220px;
+        }
+
+        .search-box:focus-within {
+            border-color: var(--accent);
+            background: var(--surface);
+            box-shadow: 0 0 0 3px rgba(10, 166, 180, .1);
+        }
+
+        .search-box svg {
+            position: absolute;
+            left: 11px;
+            width: 13px;
+            height: 13px;
+            stroke: var(--text-faint);
+            fill: none;
+            stroke-width: 2;
+            stroke-linecap: round;
+        }
+
+        .search-box input {
+            border: none;
+            outline: none;
+            background: transparent;
+            font-size: 13px;
+            font-family: var(--font);
+            color: var(--text);
+            width: 100%;
+            padding: 2px 0;
+        }
+
+        .search-box input::placeholder {
+            color: var(--text-faint);
+        }
+
+        .badge-count {
+            font-size: 12px;
+            font-weight: 600;
+            background: var(--blue-soft);
+            color: var(--blue);
+            padding: 5px 12px;
+            border-radius: 99px;
+            font-family: var(--mono);
+            border: 1px solid rgba(10, 166, 180, .15);
+        }
+
+        .session-row {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 16px 26px;
+            border-bottom: 1px solid var(--border);
+            cursor: pointer;
+            transition: background .15s, padding-left .15s;
+            position: relative;
+        }
+
+        .session-row::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 3px;
+            background: transparent;
+            transition: background .15s;
+        }
+
+        .session-row:last-child {
+            border-bottom: none;
+        }
+
+        .session-row:hover {
+            background: var(--surface2);
+        }
+
+        .session-row:hover::before {
+            background: var(--accent);
+        }
+
+        .intent-pill {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 99px;
+            letter-spacing: .6px;
+            text-transform: uppercase;
+            white-space: nowrap;
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .intent-pill::before {
+            content: "";
+            width: 5px;
+            height: 5px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+
+        .intent-pill.product_search {
+            background: var(--blue-soft);
+            color: var(--blue);
+            border: 1px solid rgba(10, 166, 180, .18);
+        }
+
+        .intent-pill.troubleshooting {
+            background: var(--purple-soft);
+            color: var(--purple);
+            border: 1px solid rgba(124, 58, 237, .18);
+        }
+
+        .intent-pill.compatibility {
+            background: var(--green-soft);
+            color: var(--green);
+            border: 1px solid rgba(16, 185, 129, .2);
+        }
+
+        .intent-pill.generic_product {
+            background: var(--amber-soft);
+            color: #b45309;
+            border: 1px solid rgba(245, 158, 11, .25);
+        }
+
+        .intent-pill.fallback {
+            background: var(--red-soft);
+            color: var(--red);
+            border: 1px solid rgba(225, 29, 72, .18);
+        }
+
+        .session-main {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .session-id-text {
+            font-size: 13.5px;
+            font-weight: 600;
+            font-family: var(--mono);
+            letter-spacing: -.02em;
+            color: var(--text);
+        }
+
+        .session-first-msg {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            /* long messages end with … */
+            max-width: 100%;
+        }
+
+        .session-id-corner {
+            font-family: var(--mono);
+            font-size: 11px;
+            color: var(--text-faint);
+            margin-top: 4px;
+            letter-spacing: -.02em;
+        }
+
+        .session-meta-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+            margin-top: 5px;
+            font-size: 12px;
+            color: var(--text-dim);
+        }
+
+        .meta-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .meta-item svg {
+            width: 12px;
+            height: 12px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 1.8;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            flex-shrink: 0;
+        }
+
+        .session-tokens {
+            font-family: var(--mono);
+            text-align: right;
+            flex-shrink: 0;
+            min-width: 90px;
+        }
+
+        .session-tokens-label {
+            font-size: 10px;
+            color: var(--text-faint);
+            text-transform: uppercase;
+            letter-spacing: .5px;
+            font-family: var(--font);
+            font-weight: 600;
+        }
+
+        .session-tokens-val {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text);
+            margin-top: 2px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .chev-icon {
+            color: var(--text-faint);
+            display: flex;
+            align-items: center;
+            transition: transform .15s, color .15s;
+        }
+
+        .session-row:hover .chev-icon {
+            transform: translateX(3px);
+            color: var(--accent);
+        }
+
+        /* ── Empty / spinner ───────────────────────────────── */
+        .empty-state {
+            padding: 64px 24px;
+            text-align: center;
+            color: var(--text-dim);
+            font-size: 14px;
+        }
+
+        .empty-state svg {
+            width: 36px;
+            height: 36px;
+            stroke: var(--text-faint);
+            fill: none;
+            stroke-width: 1.5;
+            margin-bottom: 14px;
+        }
+
+        .spinner {
+            width: 24px;
+            height: 24px;
+            border: 2px solid var(--border);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin .7s linear infinite;
+            margin: 0 auto 14px;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        /* ── Modal ─────────────────────────────────────────── */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 200;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            background: rgba(11, 16, 32, .55);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            padding: 20px;
+        }
+
+        .modal-overlay.open {
+            display: flex;
+            animation: fadeIn .2s ease;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+            }
+
+            to {
+                opacity: 1;
+            }
+        }
+
+        .modal {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            width: 100%;
+            max-width: 720px;
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+            box-shadow: var(--shadow-lg);
+            animation: slideUp .28s cubic-bezier(.2, .8, .2, 1);
+            overflow: hidden;
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px) scale(.98);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        .modal-head {
+            padding: 22px 26px 18px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 14px;
+            background: linear-gradient(to bottom, var(--surface2), var(--surface));
+        }
+
+        .modal-head-title {
+            font-size: 15px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            letter-spacing: -.005em;
+        }
+
+        .modal-head-sub {
+            font-size: 12px;
+            color: var(--text-dim);
+            margin-top: 6px;
+            font-family: var(--mono);
+        }
+
+        .modal-stats {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+            margin-top: 12px;
+        }
+
+        .modal-stat {
+            font-size: 12px;
+            color: var(--text-mid);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 10px;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+        }
+
+        .modal-stat svg {
+            width: 13px;
+            height: 13px;
+            stroke: var(--text-dim);
+            fill: none;
+            stroke-width: 1.8;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            flex-shrink: 0;
+        }
+
+        .modal-stat strong {
+            font-family: var(--mono);
+            color: var(--text);
+            font-weight: 600;
+        }
+
+        .modal-close {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            width: 34px;
+            height: 34px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: .15s;
+            flex-shrink: 0;
+        }
+
+        .modal-close:hover {
+            background: var(--surface3);
+            border-color: var(--border-strong);
+            transform: rotate(90deg);
+        }
+
+        .modal-close svg {
+            width: 14px;
+            height: 14px;
+            stroke: var(--text-mid);
+            fill: none;
+            stroke-width: 2.2;
+            stroke-linecap: round;
+        }
+
+        .modal-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 22px 26px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            background: var(--surface2);
+        }
+
+        .modal-body::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .modal-body::-webkit-scrollbar-thumb {
+            background: var(--border-strong);
+            border-radius: 99px;
+        }
+
+        /* Bubbles */
+        .bw {
+            display: flex;
+            gap: 10px;
+            max-width: 92%;
+        }
+
+        .bw.user {
+            align-self: flex-end;
+            flex-direction: row-reverse;
+        }
+
+        .b-av {
+            width: 30px;
+            height: 30px;
+            border-radius: 9px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            border: 1px solid var(--border);
+        }
+
+        .b-av.bot {
+            background: var(--blue-soft);
+            border-color: rgba(10, 166, 180, .18);
+        }
+
+        .b-av.usr {
+            background: #ecfdf5;
+            border-color: rgba(16, 185, 129, .2);
+        }
+
+        .b-av svg {
+            width: 15px;
+            height: 15px;
+            fill: none;
+            stroke-width: 1.8;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .b-av.bot svg {
+            stroke: var(--blue);
+        }
+
+        .b-av.usr svg {
+            stroke: var(--success);
+        }
+
+        .bubble {
+            border-radius: 14px;
+            padding: 11px 15px;
+            font-size: 13.5px;
+            line-height: 1.6;
+        }
+
+        .bubble.user {
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            color: #fff;
+            border-bottom-right-radius: 4px;
+            box-shadow: 0 4px 14px -4px rgba(10, 166, 180, .45);
+        }
+
+        .bubble.asst {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--text);
+            border-bottom-left-radius: 4px;
+            box-shadow: var(--shadow-xs);
+        }
+
+        .b-meta {
+            font-size: 10.5px;
+            color: var(--text-faint);
+            margin-top: 5px;
+            font-family: var(--mono);
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        /* Products */
+        .prod-section {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px dashed var(--border);
+        }
+
+        .prod-label {
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 1.4px;
+            text-transform: uppercase;
+            color: var(--text-faint);
+            margin-bottom: 10px;
+        }
+
+        .prod-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        /* cart / view-details flags */
+        .ev-flag {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+
+        .ev-flag.cart {background: var(--green-soft); color: #047857;}
+        .ev-flag.view {background: var(--purple-soft); color: #6d28d9;}
+        .prod-chip.has-cart {border-color: var(--green);}
+        .prod-chip.has-view {border-color: var(--purple);}
+        .prod-flags {display: flex; flex-direction: column; gap: 4px; align-items: flex-end;}
+        .session-flags {display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap;}
+
+        .prod-chip {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 10px 12px;
+            font-size: 12.5px;
+            transition: border-color .15s, transform .15s;
+        }
+
+        .prod-chip:hover {
+            border-color: var(--border-strong);
+            transform: translateX(2px);
+        }
+
+        .prod-img {
+            width: 38px;
+            height: 38px;
+            border-radius: 8px;
+            object-fit: cover;
+            border: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+
+        .prod-ph {
+            width: 38px;
+            height: 38px;
+            border-radius: 8px;
+            background: var(--surface3);
+            border: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .prod-ph svg {
+            width: 16px;
+            height: 16px;
+            stroke: var(--text-faint);
+            fill: none;
+            stroke-width: 1.8;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .prod-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .prod-title {
+            font-weight: 600;
+            color: var(--text);
+            line-height: 1.3;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .prod-sku {
+            color: var(--text-faint);
+            font-family: var(--mono);
+            font-size: 11px;
+            margin-top: 2px;
+        }
+
+        .prod-price {
+            font-weight: 700;
+            color: var(--success);
+            font-family: var(--mono);
+            font-size: 13px;
+            white-space: nowrap;
+        }
+
+        .avail {
+            font-size: 10px;
+            font-weight: 600;
+            padding: 3px 9px;
+            border-radius: 99px;
+            white-space: nowrap;
+            letter-spacing: .3px;
+        }
+
+        .avail.in {
+            background: #ecfdf5;
+            color: #047857;
+            border: 1px solid rgba(16, 185, 129, .2);
+        }
+
+        .avail.back {
+            background: #fffbeb;
+            color: #b45309;
+            border: 1px solid rgba(245, 158, 11, .25);
+        }
+
+        .avail.ai {
+            background: var(--purple-soft);
+            color: var(--purple);
+            border: 1px solid rgba(124, 58, 237, .18);
+        }
+
+        .avail.unk {
+            background: var(--surface3);
+            color: var(--text-dim);
+            border: 1px solid var(--border);
+        }
+
+        /* Turn divider */
+        .turn-div {
+            text-align: center;
+            font-size: 10px;
+            color: var(--text-faint);
+            font-family: var(--mono);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 4px 0;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            font-weight: 600;
+        }
+
+        .turn-div::before,
+        .turn-div::after {
+            content: '';
+            flex: 1;
+            height: 1px;
+            background: var(--border);
+        }
+
+        /* Token distribution */
+        .tok-dist {
+            margin-top: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            padding: 10px 12px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+        }
+
+        .tok-dist-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 10.5px;
+            font-family: var(--mono);
+            color: var(--text-mid);
+        }
+
+        .tok-dist-label {
+            width: 110px;
+            flex-shrink: 0;
+            color: var(--text-dim);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .tok-dist-bar-wrap {
+            flex: 1;
+            height: 6px;
+            background: var(--surface3);
+            border-radius: 99px;
+            overflow: hidden;
+            display: flex;
+            gap: 1px;
+        }
+
+        .tok-dist-bar-in {
+            background: linear-gradient(90deg, var(--blue), #6366f1);
+            height: 100%;
+            border-radius: 99px 0 0 99px;
+            transition: width .3s;
+        }
+
+        .tok-dist-bar-out {
+            background: linear-gradient(90deg, var(--purple), #a855f7);
+            height: 100%;
+            border-radius: 0 99px 99px 0;
+            transition: width .3s;
+        }
+
+        .tok-dist-nums {
+            white-space: nowrap;
+            color: var(--text-dim);
+            min-width: 80px;
+            text-align: right;
+        }
+
+        .tok-dist-legend {
+            display: flex;
+            gap: 12px;
+            margin-top: 4px;
+            padding-top: 6px;
+            border-top: 1px dashed var(--border);
+            font-size: 10px;
+            font-family: var(--mono);
+            color: var(--text-faint);
+        }
+
+        .tok-dist-legend span {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .tok-dist-legend i {
+            width: 10px;
+            height: 5px;
+            border-radius: 2px;
+            display: inline-block;
+            flex-shrink: 0;
+        }
+
+        /* ── Cart events ─────────────────────────────────────── */
+        .cart-section {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 26px 28px 24px;
+            margin-bottom: 36px;
+            box-shadow: var(--shadow-xs);
+        }
+
+        .cart-section-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 22px;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+
+        .cart-section-head h2 {
+            font-size: 16px;
+            font-weight: 600;
+            letter-spacing: -.01em;
+        }
+
+        .cart-section-head p {
+            font-size: 13px;
+            color: var(--text-dim);
+            margin-top: 4px;
+        }
+
+        .cart-kpi-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 14px;
+            margin-bottom: 24px;
+        }
+
+        .cart-kpi {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            padding: 16px 18px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            transition: transform .2s, box-shadow .2s;
+        }
+
+        .cart-kpi:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow);
+        }
+
+        .cart-kpi-icon {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            flex-shrink: 0;
+            background: #ecfdf5;
+            border: 1px solid rgba(16, 185, 129, .2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .cart-kpi-icon svg {
+            width: 17px;
+            height: 17px;
+            stroke: var(--success);
+            fill: none;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .cart-kpi-val {
+            font-size: 24px;
+            font-weight: 700;
+            letter-spacing: -.025em;
+            color: var(--text);
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .cart-kpi-lbl {
+            font-size: 12px;
+            color: var(--text-dim);
+            margin-top: 4px;
+            font-weight: 500;
+        }
+
+        .cart-table-wrap {
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            overflow: hidden;
+        }
+
+        .cart-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        .cart-table thead th {
+            background: var(--surface2);
+            padding: 10px 16px;
+            text-align: left;
+            font-size: 10.5px;
+            font-weight: 600;
+            letter-spacing: 1.2px;
+            text-transform: uppercase;
+            color: var(--text-faint);
+            border-bottom: 1px solid var(--border);
+            white-space: nowrap;
+        }
+
+        .cart-table tbody td {
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border);
+            color: var(--text-mid);
+            vertical-align: middle;
+        }
+
+        .cart-table tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        .cart-table tbody tr:hover td {
+            background: var(--surface2);
+        }
+
+        .ct-rank {
+            font-family: var(--mono);
+            font-size: 12px;
+            color: var(--text-faint);
+            font-weight: 600;
+            width: 36px;
+        }
+
+        .ct-pid {
+            font-family: var(--mono);
+            font-size: 12px;
+            color: var(--accent);
+            font-weight: 600;
+        }
+
+        .ct-count {
+            font-family: var(--mono);
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--text);
+        }
+
+        .ct-bar-cell {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .ct-bar-wrap {
+            flex: 1;
+            height: 6px;
+            background: var(--surface3);
+            border-radius: 99px;
+            overflow: hidden;
+            min-width: 80px;
+        }
+
+        .ct-bar-fill {
+            height: 100%;
+            border-radius: 99px;
+            background: linear-gradient(90deg, var(--success), #34d399);
+            transition: width .5s ease;
+        }
+
+        .ct-pct {
+            font-family: var(--mono);
+            font-size: 11px;
+            color: var(--text-dim);
+            white-space: nowrap;
+            min-width: 38px;
+            text-align: right;
+        }
+
+        .ct-part {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 260px;
+        }
+
+        .ct-thumb {
+            width: 52px;
+            height: 52px;
+            flex: none;
+            object-fit: contain;
+            border-radius: 8px;
+            background: #fff;
+            border: 1px solid var(--border, rgba(128, 128, 128, .25));
+        }
+
+        .ct-thumb--empty {
+            background: var(--surface3);
+        }
+
+        .ct-part-title {
+            font-size: 13px;
+            font-weight: 600;
+            line-height: 1.3;
+        }
+
+        .ct-part-link {
+            color: inherit;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .ct-part-link:hover {
+            color: var(--accent);
+            text-decoration: underline;
+        }
+
+        .ct-link-ico {
+            width: 12px;
+            height: 12px;
+            flex: none;
+            opacity: .6;
+        }
+
+        .ct-part-meta {
+            font-size: 12px;
+            color: var(--text-dim);
+            margin-top: 2px;
+        }
+
+        .ct-part-reason {
+            font-size: 11.5px;
+            color: var(--text-faint);
+            margin-top: 3px;
+            max-width: 420px;
+        }
+
+        .ct-time {
+            font-family: var(--mono);
+            font-size: 11px;
+            color: var(--text-faint);
+        }
+
+        .cart-empty-row td {
+            text-align: center;
+            padding: 40px 16px;
+            color: var(--text-faint);
+            font-size: 13px;
+        }
+
+        @media(max-width:760px) {
+            .cart-kpi-row {
+                grid-template-columns: 1fr;
+            }
+
+            .ct-time {
+                display: none;
+            }
+        }
+
+        @media(max-width:760px) {
+            .stat-cards {
+                grid-template-columns: 1fr;
+            }
+
+            .header {
+                padding: 0 18px;
+            }
+
+            .main {
+                padding: 24px 18px 60px;
+            }
+
+            .page-title {
+                font-size: 22px;
+            }
+
+            .sessions-panel-header {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .search-box {
+                width: 100%;
+            }
+
+            .session-row {
+                padding: 14px 18px;
+                gap: 12px;
+            }
+
+            .session-tokens {
+                display: none;
+            }
+        }
+
+        /* ── Login ──────────────────────────────────────────── */
+        .login-wrap {
+            position: relative;
+            z-index: 1;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+
+        .login-card {
+            width: 100%;
+            max-width: 400px;
+            background: rgba(255, 255, 255, .86);
+            backdrop-filter: saturate(180%) blur(18px);
+            -webkit-backdrop-filter: saturate(180%) blur(18px);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            box-shadow: var(--shadow-lg);
+            padding: 36px 32px 30px;
+            animation: loginIn .45s cubic-bezier(.2, .8, .2, 1) both;
+        }
+
+        @keyframes loginIn {
+            from {
+                opacity: 0;
+                transform: translateY(14px) scale(.985);
+            }
+
+            to {
+                opacity: 1;
+                transform: none;
+            }
+        }
+
+        .login-card.shake {
+            animation: loginShake .4s ease;
+        }
+
+        @keyframes loginShake {
+
+            0%,
+            100% {
+                transform: translateX(0);
+            }
+
+            20% {
+                transform: translateX(-8px);
+            }
+
+            40% {
+                transform: translateX(7px);
+            }
+
+            60% {
+                transform: translateX(-5px);
+            }
+
+            80% {
+                transform: translateX(3px);
+            }
+        }
+
+        .login-brand {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            margin-bottom: 26px;
+        }
+
+        .login-brand .logo-mark {
+            width: 52px;
+            height: 52px;
+            border-radius: 14px;
+            margin-bottom: 16px;
+        }
+
+        .login-brand .logo-mark svg {
+            width: 25px;
+            height: 25px;
+        }
+
+        .login-title {
+            font-size: 22px;
+            font-weight: 800;
+            letter-spacing: -.02em;
+        }
+
+        .login-title .accent {
+            color: var(--accent);
+        }
+
+        .login-sub {
+            margin-top: 6px;
+            font-size: 13px;
+            color: var(--text-dim);
+        }
+
+        .login-field {
+            margin-bottom: 16px;
+        }
+
+        .login-field label {
+            display: block;
+            font-size: 11.5px;
+            font-weight: 600;
+            letter-spacing: .04em;
+            text-transform: uppercase;
+            color: var(--text-mid);
+            margin-bottom: 7px;
+        }
+
+        .login-input-wrap {
+            position: relative;
+        }
+
+        .login-input-wrap>svg.lead {
+            position: absolute;
+            left: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 17px;
+            height: 17px;
+            stroke: var(--text-faint);
+            fill: none;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            pointer-events: none;
+            transition: stroke .2s;
+        }
+
+        .login-input-wrap:focus-within>svg.lead {
+            stroke: var(--accent);
+        }
+
+        .login-input {
+            width: 100%;
+            height: 46px;
+            padding: 0 44px 0 42px;
+            font-family: var(--font);
+            font-size: 14px;
+            color: var(--text);
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            outline: none;
+            transition: border-color .2s, box-shadow .2s, background .2s;
+        }
+
+        .login-input::placeholder {
+            color: var(--text-faint);
+        }
+
+        .login-input:focus {
+            background: var(--surface);
+            border-color: var(--accent);
+            box-shadow: 0 0 0 4px rgba(10, 166, 180, .14);
+        }
+
+        .login-eye {
+            position: absolute;
+            right: 8px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: none;
+            background: transparent;
+            border-radius: 8px;
+            cursor: pointer;
+            color: var(--text-dim);
+        }
+
+        .login-eye:hover {
+            background: var(--surface3);
+            color: var(--text-mid);
+        }
+
+        .login-eye svg {
+            width: 17px;
+            height: 17px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .login-error {
+            display: none;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 16px;
+            padding: 10px 12px;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: #b4233c;
+            background: var(--red-soft);
+            border: 1px solid #fbd0d8;
+            border-radius: var(--radius-sm);
+        }
+
+        .login-error.show {
+            display: flex;
+        }
+
+        .login-error svg {
+            flex: none;
+            width: 16px;
+            height: 16px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .login-btn {
+            width: 100%;
+            height: 46px;
+            border: none;
+            border-radius: var(--radius-md);
+            font-family: var(--font);
+            font-size: 14px;
+            font-weight: 700;
+            letter-spacing: -.005em;
+            color: #fff;
+            cursor: pointer;
+            background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+            box-shadow: 0 8px 22px -8px rgba(10, 166, 180, .65), inset 0 1px 0 rgba(255, 255, 255, .25);
+            transition: transform .15s, box-shadow .2s, opacity .2s;
+        }
+
+        .login-btn:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 12px 26px -8px rgba(10, 166, 180, .75), inset 0 1px 0 rgba(255, 255, 255, .25);
+        }
+
+        .login-btn:active:not(:disabled) {
+            transform: translateY(0);
+        }
+
+        .login-btn:disabled {
+            opacity: .65;
+            cursor: default;
+        }
+
+        .login-foot {
+            margin-top: 20px;
+            text-align: center;
+            font-size: 11.5px;
+            color: var(--text-faint);
+            font-family: var(--mono);
+        }
+
+        /* Custom date range */
+        .range-wrap {
+            position: relative;
+        }
+
+        .date-pop {
+            display: none;
+            position: absolute;
+            right: 0;
+            top: calc(100% + 10px);
+            width: 260px;
+            z-index: 60;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            box-shadow: var(--shadow-lg);
+            padding: 16px;
+        }
+
+        .date-pop.open {
+            display: block;
+        }
+
+        .date-row {
+            margin-bottom: 12px;
+        }
+
+        .date-row label {
+            display: block;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: .04em;
+            text-transform: uppercase;
+            color: var(--text-mid);
+            margin-bottom: 6px;
+        }
+
+        .date-row input {
+            width: 100%;
+            height: 38px;
+            padding: 0 10px;
+            font-family: var(--font);
+            font-size: 13px;
+            color: var(--text);
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            outline: none;
+        }
+
+        .date-row input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(10, 166, 180, .14);
+        }
+
+        .date-err {
+            display: none;
+            font-size: 12px;
+            color: #b4233c;
+            margin-bottom: 10px;
+        }
+
+        .date-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .date-actions button {
+            flex: 1;
+            height: 36px;
+            border-radius: var(--radius-sm);
+            font-family: var(--font);
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .date-cancel {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            color: var(--text-mid);
+        }
+
+        .date-apply {
+            border: none;
+            color: #fff;
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+        }
+
+        /* Logout button (header) */
+        .logout-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            height: 34px;
+            padding: 0 14px;
+            font-family: var(--font);
+            font-size: 12.5px;
+            font-weight: 500;
+            color: var(--text-mid);
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 99px;
+            cursor: pointer;
+            transition: color .2s, border-color .2s, background .2s;
+        }
+
+        .logout-btn:hover {
+            color: var(--danger);
+            border-color: #f7c5cc;
+            background: var(--red-soft);
+        }
+
+        .logout-btn svg {
+            width: 15px;
+            height: 15px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+    </style>
+</head>
+
+<body>
+
+    {% if not authed %}
+    <!-- ═════════════ LOGIN ═════════════ -->
+    <div class="login-wrap">
+        <form class="login-card" id="loginCard" autocomplete="on" novalidate>
+            <div class="login-brand">
+                <div class="logo-mark">
+                    <svg viewBox="0 0 24 24">
+                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                    </svg>
+                </div>
+                <div class="login-title">Parts Assistant <span class="accent">Analytics</span></div>
+                <div class="login-sub">Sign in to view the dashboard</div>
+            </div>
+
+            <div class="login-error" id="loginError" role="alert">
+                <svg viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" y1="8" x2="12" y2="12" />
+                    <line x1="12" y1="16" x2="12.01" y2="16" />
+                </svg>
+                <span id="loginErrorText"></span>
+            </div>
+
+            <div class="login-field">
+                <label for="loginUser">User ID</label>
+                <div class="login-input-wrap">
+                    <svg class="lead" viewBox="0 0 24 24">
+                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                        <circle cx="12" cy="7" r="4" />
+                    </svg>
+                    <input class="login-input" id="loginUser" name="username" type="text" placeholder="Enter user ID"
+                        autocomplete="username" autofocus required>
+                </div>
+            </div>
+
+            <div class="login-field">
+                <label for="loginPass">Password</label>
+                <div class="login-input-wrap">
+                    <svg class="lead" viewBox="0 0 24 24">
+                        <rect x="3" y="11" width="18" height="11" rx="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    </svg>
+                    <input class="login-input" id="loginPass" name="password" type="password"
+                        placeholder="Enter password" autocomplete="current-password" required>
+                    <button type="button" class="login-eye" id="loginEye" aria-label="Show password">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                            <circle cx="12" cy="12" r="3" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <button class="login-btn" id="loginBtn" type="submit">Sign in</button>
+            <div class="login-foot">Authorized access only</div>
+        </form>
+    </div>
+
+    <script>
+        (function () {
+            const BASE_URL = "{{BASE_URL}}";
+            const card = document.getElementById("loginCard");
+            const user = document.getElementById("loginUser");
+            const pass = document.getElementById("loginPass");
+            const btn = document.getElementById("loginBtn");
+            const err = document.getElementById("loginError");
+            const errText = document.getElementById("loginErrorText");
+
+            document.getElementById("loginEye").addEventListener("click", () => {
+                pass.type = pass.type === "password" ? "text" : "password";
+            });
+
+            function showError(msg) {
+                errText.textContent = msg;
+                err.classList.add("show");
+                card.classList.remove("shake");
+                void card.offsetWidth;            // restart animation
+                card.classList.add("shake");
+            }
+
+            card.addEventListener("submit", async e => {
+                e.preventDefault();
+                err.classList.remove("show");
+                if (!user.value.trim() || !pass.value) {
+                    showError("Please enter both user ID and password.");
+                    return;
+                }
+                btn.disabled = true;
+                btn.textContent = "Signing in…";
+                try {
+                    const res = await fetch(`${BASE_URL}/analytics/login`, {
+                        method: "POST",
+                        headers: {"Content-Type": "application/json"},
+                        body: JSON.stringify({username: user.value.trim(), password: pass.value}),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok && data.ok) {
+                        window.location.reload();
+                        return;
+                    }
+                    showError(data.message || "Incorrect user ID or password.");
+                    pass.value = "";
+                    pass.focus();
+                } catch (ex) {
+                    showError("Could not reach the server. Please try again.");
+                }
+                btn.disabled = false;
+                btn.textContent = "Sign in";
+            });
+        })();
+    </script>
+
+    {% else %}
+
+    <header class="header">
+        <div class="header-left">
+            <div class="logo-mark">
+                <svg viewBox="0 0 24 24">
+                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                </svg>
+            </div>
+            <div>
+                <div class="header-title">Parts Assistant</div>
+                <div class="header-sub">Analytics &middot; Real-time</div>
+            </div>
+        </div>
+        <div class="header-right">
+            <div class="live-dot"><i></i> LIVE</div>
+            <button class="logout-btn" id="logoutBtn" type="button">
+                <svg viewBox="0 0 24 24">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                    <polyline points="16 17 21 12 16 7" />
+                    <line x1="21" y1="12" x2="9" y2="12" />
+                </svg>
+                Logout
+            </button>
+            <div class="range-wrap">
+                <div class="range-tabs" id="rangeTabs">
+                    <button class="range-tab active" data-range="daily">Today</button>
+                    <button class="range-tab" data-range="weekly">This Week</button>
+                    <button class="range-tab" data-range="monthly">This Month</button>
+                    <button class="range-tab" data-range="custom" id="customTab">
+                        <svg viewBox="0 0 24 24"
+                            style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px;margin-right:5px">
+                            <rect x="3" y="4" width="18" height="18" rx="2" />
+                            <line x1="16" y1="2" x2="16" y2="6" />
+                            <line x1="8" y1="2" x2="8" y2="6" />
+                            <line x1="3" y1="10" x2="21" y2="10" />
+                        </svg><span id="customLabel">Custom</span>
+                    </button>
+                </div>
+                <div class="date-pop" id="datePop">
+                    <div class="date-row"><label for="dateFrom">From</label><input type="date" id="dateFrom"></div>
+                    <div class="date-row"><label for="dateTo">To</label><input type="date" id="dateTo"></div>
+                    <div class="date-err" id="dateErr"></div>
+                    <div class="date-actions">
+                        <button type="button" class="date-cancel" id="dateCancel">Cancel</button>
+                        <button type="button" class="date-apply" id="dateApply">Apply</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="main">
+        <div class="page-title-block">
+            <h1 class="page-title">Conversation <span class="accent">Intelligence</span></h1>
+            <p class="page-subtitle">Monitor intent distribution, engagement, and token economics across sessions.</p>
+        </div>
+
+        <div class="section-label">Intent Overview</div>
+        <div class="stat-cards">
+            <div class="stat-card c-blue">
+                <div class="stat-row-top">
+                    <div class="stat-icon-wrap"><svg viewBox="0 0 24 24">
+                            <circle cx="11" cy="11" r="8" />
+                            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                        </svg></div>
+                </div>
+                <div class="stat-num" id="cnt-product_search">—</div>
+                <div class="stat-label">Product Search</div>
+                <div class="stat-sub">Part lookups by model or type</div>
+            </div>
+            <div class="stat-card c-green">
+                <div class="stat-row-top">
+                    <div class="stat-icon-wrap"><svg viewBox="0 0 24 24">
+                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                            <polyline points="22 4 12 14.01 9 11.01" />
+                        </svg></div>
+                </div>
+                <div class="stat-num" id="cnt-compatibility">—</div>
+                <div class="stat-label">Compatibility Check</div>
+                <div class="stat-sub">Will this part fit my model</div>
+            </div>
+            <div class="stat-card c-purple">
+                <div class="stat-row-top">
+                    <div class="stat-icon-wrap"><svg viewBox="0 0 24 24">
+                            <path d="M9 11.5a2.5 2.5 0 1 1 5 0c0 1.5-2.5 2.5-2.5 4" />
+                            <circle cx="11.5" cy="18" r=".6" fill="currentColor" />
+                            <circle cx="12" cy="12" r="10" />
+                        </svg></div>
+                </div>
+                <div class="stat-num" id="cnt-troubleshooting">—</div>
+                <div class="stat-label">Troubleshooting</div>
+                <div class="stat-sub">Diagnostic conversations</div>
+            </div>
+            <div class="stat-card c-amber">
+                <div class="stat-row-top">
+                    <div class="stat-icon-wrap"><svg viewBox="0 0 24 24">
+                            <path
+                                d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                            <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                            <line x1="12" y1="22.08" x2="12" y2="12" />
+                        </svg></div>
+                </div>
+                <div class="stat-num" id="cnt-generic_product">—</div>
+                <div class="stat-label">Generic Product</div>
+                <div class="stat-sub">Universal items, no model needed</div>
+            </div>
+            <div class="stat-card c-red">
+                <div class="stat-row-top">
+                    <div class="stat-icon-wrap"><svg viewBox="0 0 24 24">
+                            <circle cx="12" cy="12" r="10" />
+                            <line x1="15" y1="9" x2="9" y2="15" />
+                            <line x1="9" y1="9" x2="15" y2="15" />
+                        </svg></div>
+                </div>
+                <div class="stat-num" id="cnt-fallback">—</div>
+                <div class="stat-label">Fallback</div>
+                <div class="stat-sub">Unrecognised intents</div>
+            </div>
+        </div>
+
+        <div class="chart-section">
+            <div class="chart-header">
+                <div>
+                    <h2>Chat Activity</h2>
+                    <p id="chartSubLabel">Hourly breakdown — today</p>
+                </div>
+                <div class="chart-legend">
+                    <div class="legend-item" style="color:var(--blue)">
+                        <div class="legend-dot" style="background:var(--blue)"></div><span
+                            style="color:var(--text-mid)">Product
+                            Search</span>
+                    </div>
+                    <div class="legend-item" style="color:var(--green)">
+                        <div class="legend-dot" style="background:var(--green)"></div><span
+                            style="color:var(--text-mid)">Compatibility</span>
+                    </div>
+                    <div class="legend-item" style="color:var(--purple)">
+                        <div class="legend-dot" style="background:var(--purple)"></div><span
+                            style="color:var(--text-mid)">Troubleshooting</span>
+                    </div>
+                    <div class="legend-item" style="color:var(--amber)">
+                        <div class="legend-dot" style="background:var(--amber)"></div><span
+                            style="color:var(--text-mid)">Generic Product</span>
+                    </div>
+                    <div class="legend-item" style="color:var(--red)">
+                        <div class="legend-dot" style="background:var(--red)"></div><span
+                            style="color:var(--text-mid)">Fallback</span>
+                    </div>
+                </div>
+            </div>
+            <div class="chart-wrap"><canvas id="mainChart"></canvas></div>
+            <p class="chart-hint">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" y1="16" x2="12" y2="12" />
+                    <line x1="12" y1="8" x2="12.01" y2="8" />
+                </svg>
+                Click any data point to filter sessions by that time slot
+            </p>
+        </div>
+
+        <div class="section-label">Add to Cart Activity</div>
+        <div class="cart-section">
+            <div class="cart-section-head">
+                <div>
+                    <h2>Add to Cart Events</h2>
+                    <p>How many times users clicked Add to Cart — ranked by product</p>
+                </div>
+                <span class="badge-count" id="cartBadge">—</span>
+            </div>
+
+            <!-- KPI row -->
+            <div class="cart-kpi-row">
+                <div class="cart-kpi">
+                    <div class="cart-kpi-icon">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                            <line x1="3" y1="6" x2="21" y2="6" />
+                            <path d="M16 10a4 4 0 0 1-8 0" />
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="cart-kpi-val" id="cartTotal">—</div>
+                        <div class="cart-kpi-lbl">Total Add-to-Cart Clicks</div>
+                    </div>
+                </div>
+                <div class="cart-kpi">
+                    <div class="cart-kpi-icon">
+                        <svg viewBox="0 0 24 24">
+                            <rect x="2" y="7" width="20" height="14" rx="2" />
+                            <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />
+                            <line x1="12" y1="12" x2="12" y2="16" />
+                            <line x1="10" y1="14" x2="14" y2="14" />
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="cart-kpi-val" id="cartUniqueProducts">—</div>
+                        <div class="cart-kpi-lbl">Unique Products Added</div>
+                    </div>
+                </div>
+                <div class="cart-kpi">
+                    <div class="cart-kpi-icon">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                            <circle cx="9" cy="7" r="4" />
+                            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="cart-kpi-val" id="cartUniqueSessions">—</div>
+                        <div class="cart-kpi-lbl">Sessions with Cart Activity</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Per-product table -->
+            <div class="cart-table-wrap">
+                <table class="cart-table">
+                    <thead>
+                        <tr>
+                            <th class="ct-rank">#</th>
+                            <th>Part Number</th>
+                            <th>Clicks</th>
+                            <th>Share of Total</th>
+                            <th>Last Added</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cartTableBody">
+                        <tr class="cart-empty-row">
+                            <td colspan="5">Loading…</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+
+        <div class="section-label">View Details Clicks</div>
+        <div class="cart-section">
+            <div class="cart-section-head">
+                <div>
+                    <h2>View Details Clicks</h2>
+                    <p>How many times users clicked View details (sent to the store with source=partfinder) — ranked by
+                        product</p>
+                </div>
+                <span class="badge-count" id="clickBadge">—</span>
+            </div>
+
+            <div class="cart-kpi-row">
+                <div class="cart-kpi">
+                    <div class="cart-kpi-icon">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                            <polyline points="15 3 21 3 21 9" />
+                            <line x1="10" y1="14" x2="21" y2="3" />
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="cart-kpi-val" id="clickTotal">—</div>
+                        <div class="cart-kpi-lbl">Total View-Details Clicks</div>
+                    </div>
+                </div>
+                <div class="cart-kpi">
+                    <div class="cart-kpi-icon">
+                        <svg viewBox="0 0 24 24">
+                            <rect x="2" y="7" width="20" height="14" rx="2" />
+                            <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="cart-kpi-val" id="clickUniqueProducts">—</div>
+                        <div class="cart-kpi-lbl">Unique Products Clicked</div>
+                    </div>
+                </div>
+                <div class="cart-kpi">
+                    <div class="cart-kpi-icon">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                            <circle cx="9" cy="7" r="4" />
+                            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="cart-kpi-val" id="clickUniqueSessions">—</div>
+                        <div class="cart-kpi-lbl">Sessions with Clicks</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="cart-table-wrap">
+                <table class="cart-table">
+                    <thead>
+                        <tr>
+                            <th class="ct-rank">#</th>
+                            <th>Part</th>
+                            <th>Clicks</th>
+                            <th>Share of Total</th>
+                            <th>Last Clicked</th>
+                        </tr>
+                    </thead>
+                    <tbody id="clickTableBody">
+                        <tr class="cart-empty-row">
+                            <td colspan="5">Loading…</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="section-label">Chat Sessions</div>
+        <div class="sessions-panel">
+            <div class="sessions-panel-header">
+                <div>
+                    <h2>Sessions</h2>
+                    <p>Click any session to view the full conversation</p>
+                </div>
+                <div class="sessions-panel-tools">
+                    <div class="search-box">
+                        <svg viewBox="0 0 24 24">
+                            <circle cx="11" cy="11" r="8" />
+                            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                        </svg>
+                        <input type="text" id="sessionSearch" placeholder="Search session ID, intent…">
+                    </div>
+                    <span class="badge-count" id="sessionsCount">—</span>
+                </div>
+            </div>
+            <div id="sessionList">
+                <div class="empty-state">
+                    <div class="spinner"></div>
+                    <div>Loading sessions…</div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal -->
+    <div class="modal-overlay" id="modal">
+        <div class="modal">
+            <div class="modal-head">
+                <div>
+                    <div class="modal-head-title" id="modalTitle"></div>
+                    <div class="modal-head-sub" id="modalSub"></div>
+                    <div class="modal-stats" id="modalStats"></div>
+                </div>
+                <button class="modal-close" onclick="closeModal()">
+                    <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke="currentColor">
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body" id="modalBody"></div>
+        </div>
+    </div>
+
+    <script>
+        const INTENTS = {
+            product_search: {label: "Product Search", color: "#0aa6b4"},
+            compatibility: {label: "Compatibility Check", color: "#10b981"},
+            troubleshooting: {label: "Troubleshooting", color: "#8b5cf6"},
+            generic_product: {label: "Generic Product", color: "#f59e0b"},
+            fallback: {label: "Fallback", color: "#f43f5e"},
+        };
+        const BASE_URL = "{{BASE_URL}}"
+
+        /* ── auth: if the session expires, any API call returns 401 → back to login ── */
+        const _origFetch = window.fetch.bind(window);
+        window.fetch = async (...args) => {
+            const res = await _origFetch(...args);
+            if (res.status === 401) window.location.reload();
+            return res;
+        };
+        document.getElementById("logoutBtn").addEventListener("click", async () => {
+            try {await _origFetch(`${BASE_URL}/analytics/logout`, {method: "POST"});} catch (e) { }
+            window.location.reload();
+        });
+
+        let currentRange = "daily", currentSessions = [], chart = null;
+        let customStart = "", customEnd = "";
+        const rangeQS = r => r === "custom"
+            ? `range=custom&start=${customStart}&end=${customEnd}`
+            : `range=${r}`;
+        // Today, or a custom range of a single day → hourly chart; otherwise daily
+        const isHourly = () => currentRange === "daily" || (currentRange === "custom" && customStart === customEnd);
+
+        /* ── utils ── */
+        const fmt = n => (n == null ? "—" : Number(n).toLocaleString());
+        const esc = s => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        function fmtDur(s) {
+            if (!s) return "0s";
+            const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+            if (h) return `${h}h ${m}m`;
+            if (m) return `${m}m ${sec}s`;
+            return `${sec}s`;
+        }
+        function fmtTime(str) {
+            if (!str) return "";
+            // expected: "YYYY-MM-DD HH:MM:SS" (also accepts ISO "T")
+            const m = String(str).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+            const d = m
+                ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])
+                : new Date(str);                       // fallback for any other format
+            if (isNaN(d.getTime())) return "";         // never show "Invalid Date"
+            return d.toLocaleString(undefined, {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
+        }
+        const ik = k => INTENTS[k] ? k : "fallback";
+
+        /* inline SVG helpers */
+        const ico = {
+            msg: `<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
+            clock: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
+            cal: `<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
+            cpu: `<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>`,
+            tok: `<svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+            user: `<svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
+            bot: `<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><line x1="12" y1="3" x2="12" y2="7"/><circle cx="9" cy="16" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="16" r="1" fill="currentColor" stroke="none"/></svg>`,
+            pkg: `<svg viewBox="0 0 24 24"><line x1="16.5" y1="9.4" x2="7.5" y2="4.21"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`,
+            chevr: `<svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>`,
+        };
+
+        /* ── dashboard ── */
+        async function loadDashboard(range) {
+            currentRange = range;
+            const subs = {daily: "Hourly breakdown — today", weekly: "Daily breakdown — this week", monthly: "Daily breakdown — this month"};
+            subs.custom = customStart === customEnd
+                ? `Hourly breakdown — ${customStart}`
+                : `Daily breakdown — ${customStart} to ${customEnd}`;
+            document.getElementById("chartSubLabel").textContent = subs[range] || "";
+            Object.keys(INTENTS).forEach(k => {document.getElementById(`cnt-${k}`).textContent = "—";});
+            const wrap = document.querySelector(".chart-wrap");
+            wrap.classList.toggle("tall", !isHourly());
+
+            try {
+                const res = await fetch(`${BASE_URL}/api/analytics/overview?${rangeQS(range)}`);
+                const data = await res.json();
+                if (!data || data.status !== "success") return;
+
+                const c = data.scenario_counts || {};
+                Object.keys(INTENTS).forEach(k => {
+                    document.getElementById(`cnt-${k}`).textContent = fmt(c[k] || 0);
+                });
+
+                renderChart(data.intent_timeseries || {labels: [], series: {}});
+
+                await loadSessions("");
+                loadCartEvents(range);  // add-to-cart events
+                loadClickEvents(range); // View details clicks
+            } catch (e) {console.error(e);}
+        }
+
+        async function loadCartEvents(range) {
+            // reset to loading state
+            ["cartTotal", "cartUniqueProducts", "cartUniqueSessions"].forEach(id => {
+                document.getElementById(id).textContent = "—";
+            });
+            document.getElementById("cartBadge").textContent = "—";
+            document.getElementById("cartTableBody").innerHTML =
+                `<tr class="cart-empty-row"><td colspan="5">Loading…</td></tr>`;
+
+            try {
+                const res = await fetch(`${BASE_URL}/api/analytics/cart-events?${rangeQS(range)}`);
+                const data = await res.json();
+                if (!data || data.status !== "success") throw new Error(data.message || "error");
+
+                const total = data.total_events || 0;
+                const products = data.by_product || [];
+                const maxCount = products.length ? products[0].count : 1;
+
+                document.getElementById("cartTotal").textContent = fmt(total);
+                document.getElementById("cartUniqueProducts").textContent = fmt(data.unique_products || 0);
+                document.getElementById("cartUniqueSessions").textContent = fmt(data.unique_sessions || 0);
+                document.getElementById("cartBadge").textContent = `${fmt(total)} click${total !== 1 ? "s" : ""}`;
+
+                if (!products.length) {
+                    document.getElementById("cartTableBody").innerHTML =
+                        `<tr class="cart-empty-row"><td colspan="5">No add-to-cart events in this period.</td></tr>`;
+                    return;
+                }
+
+                document.getElementById("cartTableBody").innerHTML = products.map((p, i) => {
+                    const pct = Math.round((p.count / maxCount) * 100);
+                    const share = total > 0 ? ((p.count / total) * 100).toFixed(1) : "0.0";
+                    return `<tr>
+        <td class="ct-rank">${i + 1}</td>
+        <td>${partCell(p)}</td>
+        <td class="ct-count">${fmt(p.count)}</td>
+        <td>
+          <div class="ct-bar-cell">
+            <div class="ct-bar-wrap"><div class="ct-bar-fill" style="width:${pct}%"></div></div>
+            <span class="ct-pct">${share}%</span>
+          </div>
+        </td>
+        <td class="ct-time">${fmtTime(p.last_added)}</td>
+      </tr>`;
+                }).join("");
+            } catch (e) {
+                console.error("cart-events:", e);
+                document.getElementById("cartTableBody").innerHTML =
+                    `<tr class="cart-empty-row"><td colspan="5">Failed to load cart events.</td></tr>`;
+            }
+        }
+
+
+        /* ── part cell: title (link) + part number ── */
+        const escA = s => esc(s).replace(/"/g, "&quot;");
+        function partCell(p) {
+            const d = p.details || {};
+            const num = d.sku || p.product_id || "unknown";
+            const title = d.title || "";
+            const url = /^https?:\/\//i.test(d.url || "") ? d.url : "";
+            const titleHtml = !title ? "" : (url
+                ? `<a class="ct-part-link" href="${escA(url)}" target="_blank" rel="noopener noreferrer">${esc(title)}</a>`
+                : esc(title));
+            return `<div class="ct-part-info">
+          ${titleHtml ? `<div class="ct-part-title">${titleHtml}</div>` : ""}
+          <div class="ct-pid">Part number : ${esc(num)}</div>
+        </div>`;
+        }
+        /* ── view-details click events ── */
+        async function loadClickEvents(range) {
+            ["clickTotal", "clickUniqueProducts", "clickUniqueSessions"].forEach(id => {
+                document.getElementById(id).textContent = "—";
+            });
+            document.getElementById("clickBadge").textContent = "—";
+            document.getElementById("clickTableBody").innerHTML =
+                `<tr class="cart-empty-row"><td colspan="5">Loading…</td></tr>`;
+
+            try {
+                const res = await fetch(`${BASE_URL}/api/analytics/click-events?${rangeQS(range)}`);
+                const data = await res.json();
+                if (!data || data.status !== "success") throw new Error(data.message || "error");
+
+                const total = data.total_events || 0;
+                const products = data.by_product || [];
+                const maxCount = products.length ? products[0].count : 1;
+
+                document.getElementById("clickTotal").textContent = fmt(total);
+                document.getElementById("clickUniqueProducts").textContent = fmt(data.unique_products || 0);
+                document.getElementById("clickUniqueSessions").textContent = fmt(data.unique_sessions || 0);
+                document.getElementById("clickBadge").textContent = `${fmt(total)} click${total !== 1 ? "s" : ""}`;
+
+                if (!products.length) {
+                    document.getElementById("clickTableBody").innerHTML =
+                        `<tr class="cart-empty-row"><td colspan="5">No View details clicks in this period.</td></tr>`;
+                    return;
+                }
+
+                document.getElementById("clickTableBody").innerHTML = products.map((p, i) => {
+                    const pct = Math.round((p.count / maxCount) * 100);
+                    const share = total > 0 ? ((p.count / total) * 100).toFixed(1) : "0.0";
+                    return `<tr>
+        <td class="ct-rank">${i + 1}</td>
+        <td>${partCell(p)}</td>
+        <td class="ct-count">${fmt(p.count)}</td>
+        <td>
+          <div class="ct-bar-cell">
+            <div class="ct-bar-wrap"><div class="ct-bar-fill" style="width:${pct}%"></div></div>
+            <span class="ct-pct">${share}%</span>
+          </div>
+        </td>
+        <td class="ct-time">${fmtTime(p.last_clicked)}</td>
+      </tr>`;
+                }).join("");
+            } catch (e) {
+                console.error("click-events:", e);
+                document.getElementById("clickTableBody").innerHTML =
+                    `<tr class="cart-empty-row"><td colspan="5">Failed to load click events.</td></tr>`;
+            }
+        }
+
+        /* ── chart ── */
+        function fmtChartLabel(raw, range) {
+            if (!raw) return raw;
+            if (range === "daily" || raw.length > 10) return raw.slice(11, 16) || raw;
+            try {
+                const [y, mo, d] = raw.split("-");
+                const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+                return `${months[parseInt(mo, 10) - 1]} ${parseInt(d, 10)}`;
+            } catch {return raw;}
+        }
+
+        function renderChart(data) {
+            const ctx = document.getElementById("mainChart").getContext("2d");
+            if (chart) chart.destroy();
+            const rawLabels = data.labels || [];
+            const fmtLabels = rawLabels.map(l => fmtChartLabel(l, currentRange));
+
+            const isMultiDay = !isHourly();
+
+            // Build gradient fills
+            const makeGrad = (hex) => {
+                const g = ctx.createLinearGradient(0, 0, 0, 280);
+                g.addColorStop(0, hex + "33");
+                g.addColorStop(1, hex + "00");
+                return g;
+            };
+
+            // One line per intent for every range (Today / This Week / This Month)
+            let datasets = Object.keys(INTENTS).map(k => ({
+                label: INTENTS[k].label,
+                data: (data.series || {})[k] || [],
+                borderColor: INTENTS[k].color,
+                backgroundColor: makeGrad(INTENTS[k].color),
+                fill: true,
+                tension: 0.35,
+                pointRadius: isMultiDay ? 4 : 3,
+                pointHoverRadius: 7,
+                pointBackgroundColor: INTENTS[k].color,
+                pointBorderColor: "#fff",
+                pointBorderWidth: 2,
+                borderWidth: 2.5,
+                datalabels: isMultiDay
+                    ? {
+                        display: c => c.dataset.data[c.dataIndex] > 0,
+                        align: "top", anchor: "end", offset: 4,
+                        color: INTENTS[k].color,
+                        font: {family: "'JetBrains Mono',monospace", size: 10, weight: "600"},
+                        formatter: v => (v > 0 ? v : ""),
+                    }
+                    : {display: false},
+            }));
+
+            chart = new Chart(ctx, {
+                type: "line",
+                data: {labels: fmtLabels, datasets},
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: {mode: "index", intersect: false},
+                    plugins: {
+                        legend: {display: false},
+                        tooltip: {
+                            backgroundColor: "#0b1020",
+                            titleColor: "#f1f5f9",
+                            bodyColor: "#cbd5e1",
+                            borderColor: "rgba(255,255,255,.08)",
+                            borderWidth: 1,
+                            padding: 12,
+                            cornerRadius: 10,
+                            titleFont: {family: "'Plus Jakarta Sans',sans-serif", size: 12, weight: "600"},
+                            bodyFont: {family: "'JetBrains Mono',monospace", size: 11},
+                            boxPadding: 6,
+                            displayColors: true,
+                        },
+                        datalabels: {display: false},
+                    },
+                    scales: {
+                        x: {
+                            grid: {color: "rgba(15,23,42,.04)", drawTicks: false},
+                            border: {display: false},
+                            ticks: {color: "#7a8395", font: {family: "'JetBrains Mono',monospace", size: 11}, maxRotation: 0, padding: 8}
+                        },
+                        y: {
+                            beginAtZero: true,
+                            grid: {color: "rgba(15,23,42,.04)", drawTicks: false},
+                            border: {display: false},
+                            ticks: {color: "#aab2c2", font: {family: "'JetBrains Mono',monospace", size: 11}, stepSize: 1, precision: 0, padding: 8}
+                        }
+                    },
+                    onClick: async (e, els) => {
+                        if (!els.length) return;
+                        await loadSessions(rawLabels[els[0].index] || "");
+                    }
+                },
+                plugins: isMultiDay ? [ChartDataLabels] : []
+            });
+        }
+
+        /* ── sessions ── */
+        async function loadSessions(bucket) {
+            const listEl = document.getElementById("sessionList");
+            listEl.innerHTML = '<div class="empty-state"><div class="spinner"></div><div>Loading…</div></div>';
+            try {
+                const url = `${BASE_URL}/api/analytics/chats?${rangeQS(currentRange)}&bucket=${encodeURIComponent(bucket)}`;
+                const res = await fetch(url);
+                const data = await res.json();
+                currentSessions = data.sessions || [];
+                renderSessions(currentSessions);
+            } catch (e) {
+                listEl.innerHTML = '<div class="empty-state">Failed to load sessions.</div>';
+            }
+        }
+
+        function renderSessions(sessions) {
+            const listEl = document.getElementById("sessionList");
+            document.getElementById("sessionsCount").textContent = `${sessions.length} session${sessions.length !== 1 ? "s" : ""}`;
+            if (!sessions.length) {
+                listEl.innerHTML = `<div class="empty-state">
+      <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      <div>No sessions in this period.</div>
+    </div>`;
+                return;
+            }
+            listEl.innerHTML = sessions.map((s, i) => {
+                const k = ik(s.first_intent_scenario || s.first_intent);
+                const models = (s.model_names || []).join(", ") || null;
+                const tIn = (s.messages || []).reduce((a, m) => a + (m.tokens_input || 0), 0);
+                const tOut = (s.messages || []).reduce((a, m) => a + (m.tokens_output || 0), 0);
+                const tTot = s.tokens_total || (tIn + tOut);
+                const firstMsg = ((s.messages || [])[0]?.user_message || "").trim();
+                return `
+      <div class="session-row" data-search="${esc((s.session_id + ' ' + k + ' ' + firstMsg).toLowerCase())}" onclick="openModal(${i})">
+        <span class="intent-pill ${k}">${INTENTS[k].label}</span>
+        <div class="session-main">
+          <div class="session-first-msg" title="${escA(firstMsg)}">${esc(firstMsg) || "(no message)"}</div>
+          <div class="session-meta-row">
+            <span class="meta-item">${ico.msg}${s.message_count} msg${s.message_count !== 1 ? "s" : ""}</span>
+            <span class="meta-item">${ico.clock}${fmtDur(s.duration_seconds)}</span>
+            <span class="meta-item">${ico.cal}${fmtTime(s.first_message_at)}</span>
+            ${models ? `<span class="meta-item">${ico.cpu}${models}</span>` : ""}
+          </div>
+          ${sessionEventFlags(s) ? `<div class="session-flags">${sessionEventFlags(s)}</div>` : ""}
+        </div>
+       <div class="session-tokens">
+  <div class="session-tokens-label">Tokens</div>
+  <div class="session-tokens-val">${fmt(tTot)}</div>
+  <div class="session-id-corner" title="${escA(s.session_id)}">${s.session_id.slice(0, 8)}…</div>
+</div>
+        <span class="chev-icon">${ico.chevr.replace('<svg', '<svg style="width:18px;height:18px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"')}</span>
+      </div>
+    `;
+            }).join("");
+        }
+
+        /* ── search filter ── */
+        document.getElementById("sessionSearch").addEventListener("input", e => {
+            const q = e.target.value.trim().toLowerCase();
+            document.querySelectorAll(".session-row").forEach(row => {
+                row.style.display = !q || row.dataset.search.includes(q) ? "" : "none";
+            });
+        });
+
+        /* ── modal ── */
+        async function openModal(i) {
+            const s = currentSessions[i]; if (!s) return;
+            const k = ik(s.first_intent_scenario || s.first_intent);
+            const models = (s.model_names || []).join(", ") || "—";
+            const tIn = (s.messages || []).reduce((a, m) => a + (m.tokens_input || 0), 0);
+            const tOut = (s.messages || []).reduce((a, m) => a + (m.tokens_output || 0), 0);
+            const tTot = s.tokens_total || (tIn + tOut);
+
+            document.getElementById("modalTitle").innerHTML =
+                `<span class="intent-pill ${k}" style="font-size:10px;vertical-align:middle">${INTENTS[k].label}</span>
+    <span style="font-family:var(--mono);font-size:13px">${s.session_id.slice(0, 8)}…</span>`;
+            document.getElementById("modalSub").textContent = `${fmtTime(s.first_message_at)}  →  ${fmtTime(s.last_message_at)}`;
+            document.getElementById("modalStats").innerHTML = `
+    <span class="modal-stat">${ico.clock} Duration: <strong>${fmtDur(s.duration_seconds)}</strong></span>
+    <span class="modal-stat">${ico.cpu} Model: <strong>${models}</strong></span>
+    <span class="modal-stat">${ico.tok} Total tokens: <strong>${fmt(tTot)}</strong></span>
+    ${sessionEventFlags(s)}
+  `;
+
+            let aiCallsMap = {};
+            let orphanCalls = [];
+            try {
+                const acRes = await fetch(`${BASE_URL}/api/analytics/ai-calls?session_id=${encodeURIComponent(s.session_id)}`);
+                const acData = await acRes.json();
+                const raw = acData.calls || {};
+                Object.entries(raw).forEach(([k, v]) => {
+                    if (k === "None" || k === "null" || k === "undefined") {
+                        orphanCalls = orphanCalls.concat(v);
+                    } else {
+                        aiCallsMap[k] = v;
+                    }
+                });
+            } catch (e) { }
+
+            const msgs = s.messages || [];
+            const evMap = mapEventsToTurns(s);
+            let html = "";
+            msgs.forEach((m, idx) => {
+                if (idx > 0) html += `<div class="turn-div">Turn ${idx + 1}</div>`;
+
+                let prods = [];
+                try {prods = typeof m.products === "string" ? JSON.parse(m.products) : (m.products || []);} catch { }
+                const seen = new Set();
+                const uniq = prods.filter(p => {const k = p.sku || p.product_id; if (seen.has(k)) return false; seen.add(k); return true;});
+
+                const msgCount = msgs.length || 1;
+                let calls = aiCallsMap[String(m.id)] || [];
+                if (!calls.length && orphanCalls.length) {
+                    const chunkSize = Math.ceil(orphanCalls.length / msgCount);
+                    calls = orphanCalls.slice(idx * chunkSize, (idx + 1) * chunkSize);
+                    if (idx === msgCount - 1 && calls.length === 0) calls = orphanCalls.slice(idx * chunkSize);
+                }
+                let tokNote = "";
+                if (calls.length) {
+                    const maxTot = Math.max(...calls.map(c => (c.tokens_input || 0) + (c.tokens_output || 0)), 1);
+                    const rows = calls.map(c => {
+                        const tin = c.tokens_input || 0, tout = c.tokens_output || 0;
+                        const wIn = Math.round((tin / maxTot) * 100);
+                        const wOut = Math.round((tout / maxTot) * 100);
+                        const label = (c.call_type || "call").replace(/_/g, " ");
+                        return `<div class="tok-dist-row">
+          <span class="tok-dist-label" title="${esc(label)}">${esc(label)}</span>
+          <span class="tok-dist-bar-wrap">
+            <span class="tok-dist-bar-in"  style="width:${wIn}%"></span>
+            <span class="tok-dist-bar-out" style="width:${wOut}%"></span>
+          </span>
+          <span class="tok-dist-nums">${fmt(tin)} / ${fmt(tout)}</span>
+        </div>`;
+                    }).join("");
+                    const totalIn = calls.reduce((a, c) => a + (c.tokens_input || 0), 0);
+                    const totalOut = calls.reduce((a, c) => a + (c.tokens_output || 0), 0);
+                    tokNote = `<div class="tok-dist">
+        ${rows}
+        <div class="tok-dist-legend">
+          <span><i style="background:var(--blue)"></i>input</span>
+          <span><i style="background:var(--purple)"></i>output</span>
+          <span style="margin-left:auto">total: ${fmt(totalIn + totalOut)}</span>
+        </div>
+      </div>`;
+                } else {
+                    const tin = m.tokens_input || 0, tout = m.tokens_output || 0;
+                    const ttot = tin + tout;
+                    if (tin || tout) {
+                        const maxBar = Math.max(tin, tout, 1);
+                        const wIn = Math.round((tin / maxBar) * 80);
+                        const wOut = Math.round((tout / maxBar) * 80);
+                        tokNote = `<div class="tok-dist">
+          <div class="tok-dist-row">
+            <span class="tok-dist-label">input</span>
+            <span class="tok-dist-bar-wrap"><span class="tok-dist-bar-in" style="width:${wIn}%"></span></span>
+            <span class="tok-dist-nums">${fmt(tin)}</span>
+          </div>
+          <div class="tok-dist-row">
+            <span class="tok-dist-label">output</span>
+            <span class="tok-dist-bar-wrap"><span class="tok-dist-bar-out" style="width:${wOut}%"></span></span>
+            <span class="tok-dist-nums">${fmt(tout)}</span>
+          </div>
+          <div class="tok-dist-legend"><span style="margin-left:auto">total: ${fmt(ttot)}</span></div>
+        </div>`;
+                    } else {
+                        tokNote = `<div style="font-size:10px;color:var(--text-faint);font-family:var(--mono);margin-top:6px;opacity:.6">no token data</div>`;
+                    }
+                }
+
+                html += `
+      <div class="bw user">
+        <div class="b-av usr">${ico.user}</div>
+        <div>
+          <div class="bubble user">${esc(m.user_message || "")}</div>
+          <div class="b-meta"><span>${fmtTime(m.created_at)}</span></div>
+        </div>
+      </div>
+      <div class="bw">
+        <div class="b-av bot">${ico.bot}</div>
+        <div style="flex:1;min-width:0">
+          <div class="bubble asst">
+            ${m.ai_message || ""}
+            ${uniq.length ? renderProds(uniq, evMap, idx) : ""}
+          </div>
+          <div class="b-meta"><span>${fmtTime(m.created_at)}</span></div>
+            ${/* tokNote */ ""}
+        </div>
+      </div>
+    `;
+            });
+
+            document.getElementById("modalBody").innerHTML = html || '<div class="empty-state">No messages.</div>';
+            document.getElementById("modal").classList.add("open");
+            document.getElementById("modalBody").scrollTop = 0;
+        }
+
+        /* ── cart / view-details flags ── */
+        function evKey(v) {return String(v || "").trim().toLowerCase();}
+
+        function prodKeys(p) {
+            return [p.product_id, p.sku, p.handle].map(evKey).filter(Boolean);
+        }
+
+        function sessionEventFlags(s) {
+            const ev = s.events || [];
+            const cart = ev.filter(e => e.event_type === "add_to_cart").length;
+            const view = ev.filter(e => e.event_type === "view_details").length;
+            return (cart ? `<span class="ev-flag cart">🛒 ${cart} added to cart</span>` : "")
+                + (view ? `<span class="ev-flag view">👁 ${view} details viewed</span>` : "");
+        }
+
+        // Puts each click on ONE product in ONE turn: the latest turn
+        // (at or before the click) that showed that product.
+        function mapEventsToTurns(s) {
+            const out = {};
+            const msgs = s.messages || [];
+            (s.events || []).forEach(ev => {
+                const key = evKey(ev.product_id);
+                if (!key) return;
+                let hit = -1, lastShown = -1;
+                msgs.forEach((m, idx) => {
+                    let prods = [];
+                    try {prods = typeof m.products === "string" ? JSON.parse(m.products) : (m.products || []);} catch { }
+                    if (!prods.some(p => prodKeys(p).includes(key))) return;
+                    lastShown = idx;
+                    if (!m.created_at || !ev.created_at || m.created_at <= ev.created_at) hit = idx;
+                });
+                if (hit < 0) hit = lastShown;
+                if (hit < 0) return;
+                const slot = (out[hit + "|" + key] = out[hit + "|" + key] || {cart: 0, view: 0});
+                if (ev.event_type === "add_to_cart") {slot.cart++; slot.lastCart = ev.created_at;}
+                else {slot.view++; slot.lastView = ev.created_at;}
+            });
+            return out;
+        }
+
+        function renderProds(prods, evMap, turnIdx) {
+            const rows = prods.map(p => {
+                let av = {};
+                try {av = typeof p.availability === "string" ? JSON.parse(p.availability) : (p.availability || {});} catch { }
+                const st = av.status || (p.source === "ai_suggestion" ? "ai_suggestion" : "");
+                const [ac, al] = st === "in_stock" ? ["in", "In Stock"] : st === "ai_suggestion" ? ["ai", "AI Suggested"] : st === "backorder" ? ["back", "Backorder"] : ["unk", st || "—"];
+                const price = p.price ? `<div class="prod-price">$${parseFloat(p.price).toFixed(2)}</div>` : "";
+                const img = p.image
+                    ? `<img class="prod-img" src="${esc(p.image)}" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+         <div class="prod-ph" style="display:none">${ico.pkg}</div>`
+                    : `<div class="prod-ph">${ico.pkg}</div>`;
+                const ev = prodKeys(p).map(k => (evMap || {})[turnIdx + "|" + k]).find(Boolean);
+                const flags = ev ? `<div class="prod-flags">
+          ${ev.cart ? `<span class="ev-flag cart" title="${escA(fmtTime(ev.lastCart))}">🛒 Added to cart${ev.cart > 1 ? " ×" + ev.cart : ""}</span>` : ""}
+          ${ev.view ? `<span class="ev-flag view" title="${escA(fmtTime(ev.lastView))}">👁 Viewed details${ev.view > 1 ? " ×" + ev.view : ""}</span>` : ""}
+        </div>` : "";
+                return `
+      <div class="prod-chip${ev && ev.cart ? " has-cart" : ev && ev.view ? " has-view" : ""}">
+        ${img}
+        <div class="prod-info">
+          <div class="prod-title" title="${esc(p.title || p.name || "")}">${esc(p.title || p.name || "")}</div>
+          <div class="prod-sku">${esc(p.sku || p.product_id || "")}</div>
+        </div>
+        ${price}
+        <span class="avail ${ac}">${al}</span>
+        ${flags}
+      </div>`;
+            }).join("");
+            return `<div class="prod-section"><div class="prod-label">Products shown (${prods.length})</div><div class="prod-grid">${rows}</div></div>`;
+        }
+
+        function closeModal() {document.getElementById("modal").classList.remove("open");}
+        document.getElementById("modal").addEventListener("click", e => {if (e.target === e.currentTarget) closeModal();});
+        document.addEventListener("keydown", e => {if (e.key === "Escape") closeModal();});
+
+        /* ── range tabs + custom date picker ── */
+        const pop = document.getElementById("datePop"), dErr = document.getElementById("dateErr");
+        const dFrom = document.getElementById("dateFrom"), dTo = document.getElementById("dateTo");
+        const _t = new Date(), todayStr = `${_t.getFullYear()}-${String(_t.getMonth() + 1).padStart(2, "0")}-${String(_t.getDate()).padStart(2, "0")}`;
+        dFrom.max = dTo.max = todayStr;
+
+        function setActiveTab(btn) {
+            document.querySelectorAll(".range-tab").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+        }
+        document.querySelectorAll(".range-tab").forEach(btn => {
+            btn.addEventListener("click", e => {
+                if (btn.dataset.range === "custom") {e.stopPropagation(); pop.classList.toggle("open"); return;}
+                pop.classList.remove("open");
+                document.getElementById("customLabel").textContent = "Custom";
+                setActiveTab(btn);
+                loadDashboard(btn.dataset.range);
+            });
+        });
+        document.getElementById("dateCancel").addEventListener("click", () => pop.classList.remove("open"));
+        document.getElementById("dateApply").addEventListener("click", () => {
+            const showErr = m => {dErr.textContent = m; dErr.style.display = "block";};
+            if (!dFrom.value || !dTo.value) return showErr("Select both dates.");
+            if (dFrom.value > dTo.value) return showErr("'From' must be on or before 'To'.");
+            dErr.style.display = "none";
+            customStart = dFrom.value; customEnd = dTo.value;
+            document.getElementById("customLabel").textContent =
+                customStart === customEnd ? customStart : `${customStart} → ${customEnd}`;
+            pop.classList.remove("open");
+            setActiveTab(document.getElementById("customTab"));
+            loadDashboard("custom");
+        });
+        document.addEventListener("click", e => {if (!e.target.closest(".range-wrap")) pop.classList.remove("open");});
+
+        loadDashboard("daily");
+    </script>
+    {% endif %}
+</body>
+
+</html>

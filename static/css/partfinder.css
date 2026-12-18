@@ -1,0 +1,8123 @@
+/* =========================================================================
+   Smart Part Finder — v2 "service plate"
+   Popup or inline. Everything scoped under .pf so it will not collide
+   with the host site's stylesheet.
+   ========================================================================= */
+
+/* ---------- Tokens: GRP storefront (red / blue), light-only ---------- */
+.pf {
+    --f-ui: "Mulish", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --f-body: "Mulish", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --f-mono: "Mulish", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+    /* surfaces — white cards on a cool grey ground, like the storefront */
+    --paper: #ffffff;
+    --panel: #f4f6f8;
+    --card: #ffffff;
+    --raised: #ffffff;
+    --line: #e1e6eb;
+    --line-soft: #eef1f4;
+
+    /* text */
+    --t1: #1b2733;
+    --t2: #5a6672;
+    --t3: #8b95a1;
+
+    /* header bar: the storefront's blue utility bar */
+    --bar: #1568c8;
+    --bar-ink: #ffffff;
+    --bar-line: #1259b0;
+
+    /* primary buttons: the "Add to Cart" blue */
+    --btn: #1259b0;
+    --btn-hi: #0e4a94;
+    --btn-ink: #ffffff;
+
+    /* attention colour: the storefront's red. AI picks, urgency, the launcher. */
+    --gold: #d22b00;
+    --gold-hi: #b32400;
+    --gold-ink: #ffffff;
+    --gold-wash: #fdece7;
+    --gold-line: #f6c8b8;
+
+    /* confirmed / genuine: the "Original Part" blue */
+    --blue: #1568c8;
+    --blue-wash: #e8f2fc;
+    --blue-line: #b9d8f5;
+
+    /* stock signals */
+    --green: #1e7e34;
+    --green-wash: #e7f4ea;
+    --rust: #c42b1c;
+    --rust-wash: #fdecea;
+
+    --ring: 0 0 0 2px #ffffff, 0 0 0 4px var(--blue);
+    --sh-1: 0 1px 2px rgba(27, 39, 51, .06);
+    --sh-2: 0 2px 6px rgba(27, 39, 51, .08), 0 10px 24px rgba(27, 39, 51, .08);
+    --sh-3: 0 6px 18px rgba(27, 39, 51, .14), 0 24px 56px rgba(27, 39, 51, .18);
+
+    /* tighter corners to match the storefront's buttons and cards */
+    --r-xs: 4px;
+    --r-sm: 6px;
+    --r-md: 8px;
+    --r-lg: 10px;
+    --r-xl: 12px;
+    --r-pill: 999px;
+}
+
+/* =========================================================================
+   Reset — :where() keeps zero specificity so component classes always win
+   ========================================================================= */
+.pf,
+.pf *,
+.pf *::before,
+.pf *::after {
+    box-sizing: border-box;
+}
+
+:where(.pf) :where(button) {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+}
+
+:where(.pf) :where(svg) {
+    display: block;
+    flex: none;
+}
+
+:where(.pf) :where(h1, h2, h3, h4, p) {
+    margin: 0;
+}
+
+.pf [hidden] {
+    display: none !important;
+}
+
+.pf :focus-visible {
+    outline: none;
+    box-shadow: var(--ring);
+    border-radius: var(--r-xs);
+}
+
+.pf-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+.pf {
+    font-family: var(--f-body);
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--t1);
+    -webkit-font-smoothing: antialiased;
+}
+
+/* =========================================================================
+   Launcher (popup mode)
+   ========================================================================= */
+.pf[data-mode="inline"] .pf-launcher {
+    display: none;
+}
+
+.pf-launcher {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    z-index: 2147483000;
+    display: inline-flex;
+    align-items: center;
+    gap: 0;
+    height: 58px;
+    padding: 0 5px;
+    border-radius: var(--r-pill);
+    background: var(--btn);
+    color: var(--btn-ink);
+    box-shadow: var(--sh-3);
+    transition: gap .26s cubic-bezier(.2, .8, .3, 1),
+        padding .26s cubic-bezier(.2, .8, .3, 1),
+        transform .2s ease;
+}
+
+.pf-launcher:hover {
+    gap: 10px;
+    padding: 0 22px 0 5px;
+    transform: translateY(-2px);
+}
+
+.pf-launcher:active {
+    transform: translateY(0);
+}
+
+.pf-launcher__ic {
+    width: 48px;
+    height: 48px;
+    border-radius: var(--r-pill);
+    display: grid;
+    place-items: center;
+    background: var(--gold);
+    color: var(--gold-ink);
+    flex: none;
+}
+
+.pf-launcher__l {
+    font-family: var(--f-ui);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    max-width: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition: max-width .26s cubic-bezier(.2, .8, .3, 1), opacity .2s ease;
+}
+
+.pf-launcher:hover .pf-launcher__l {
+    max-width: 160px;
+    opacity: 1;
+}
+
+/* unread results badge — the reason to look back at the widget */
+
+@keyframes pf-pop {
+    from {
+        transform: scale(.4);
+        opacity: 0
+    }
+
+    to {
+        transform: none;
+        opacity: 1
+    }
+}
+
+.pf[data-open="1"] .pf-launcher {
+    transform: scale(.7);
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* =========================================================================
+   Panel
+   ========================================================================= */
+.pf-panel {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--paper);
+    border: 0;
+    /* border-radius: var(--r-xl); */
+    box-shadow: var(--sh-3);
+}
+
+.pf[data-mode="popup"] .pf-panel {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    z-index: 2147483001;
+    /* SIZE — the popup's size when the parts panel is hidden
+       (just the chat). Height matches the expanded/open state. */
+    width: 560px;
+    height: min(840px, calc(100vh - 44px));
+    transform-origin: 100% 100%;
+    transition: width .34s cubic-bezier(.2, .8, .3, 1),
+        opacity .2s ease, transform .24s cubic-bezier(.2, .8, .3, 1);
+}
+
+.pf[data-mode="popup"][data-parts="open"] .pf-panel {
+    /* OPEN-STATE SIZE — total popup size once the parts/products side
+       panel is showing (chat + parts side by side). */
+    width: min(1120px, calc(100vw - 44px));
+    height: min(840px, calc(100vh - 44px));
+}
+
+/* Anchored bottom-left instead: the panel then grows to the right. */
+.pf[data-mode="popup"][data-side="left"] .pf-panel {
+    left: 22px;
+    right: auto;
+    transform-origin: 0 100%;
+}
+
+.pf[data-mode="popup"][data-side="left"] .pf-launcher {
+    left: 22px;
+    right: auto;
+}
+
+.pf[data-mode="popup"][data-open="0"] .pf-panel {
+    opacity: 0;
+    transform: translateY(14px) scale(.96);
+    pointer-events: none;
+}
+
+.pf[data-mode="inline"] .pf-panel {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 520px;
+    box-shadow: var(--sh-1);
+}
+
+/* =========================================================================
+   Top bar
+   ========================================================================= */
+.pf-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px 8px 12px;
+    background: var(--bar);
+    color: var(--bar-ink);
+    flex: none;
+}
+
+.pf-bar__mark {
+    width: 30px;
+    height: 30px;
+    border-radius: var(--r-sm);
+    display: grid;
+    place-items: center;
+    background: var(--gold);
+    color: var(--gold-ink);
+    flex: none;
+}
+
+/* title and status share one line — stacking them cost 15px of thread */
+.pf-bar__id {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 9px;
+}
+
+.pf-bar__id h2 {
+    font-family: var(--f-ui);
+    font-size: 14.5px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.3;
+    flex: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pf-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-family: var(--f-mono);
+    font-size: 10.5px;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--bar-ink) 62%, transparent);
+}
+
+/* one line only — a wrapped status line inflates the whole header bar */
+.pf-status span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pf-status i {
+    width: 6px;
+    height: 6px;
+    border-radius: var(--r-pill);
+    background: var(--green);
+    flex: none;
+}
+
+.pf-status[data-busy="1"] i {
+    background: var(--gold);
+    animation: pf-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes pf-pulse {
+
+    0%,
+    100% {
+        opacity: 1
+    }
+
+    50% {
+        opacity: .2
+    }
+}
+
+.pf-bar__act {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.pf-bico {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--r-sm);
+    display: grid;
+    place-items: center;
+    color: color-mix(in srgb, var(--bar-ink) 72%, transparent);
+    flex: none;
+    transition: background .14s ease, color .14s ease;
+}
+
+.pf-bico:hover {
+    background: color-mix(in srgb, var(--bar-ink) 12%, transparent);
+    color: var(--bar-ink);
+}
+
+/* parts toggle in the bar, with a live count */
+.pf-partsbtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    width: auto;
+    height: 32px;
+    padding: 0 11px;
+    border-radius: var(--r-sm);
+    border: 1px solid color-mix(in srgb, var(--bar-ink) 22%, transparent);
+    font-family: var(--f-ui);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--bar-ink);
+    white-space: nowrap;
+    transition: background .14s ease, border-color .14s ease;
+}
+
+.pf-partsbtn:hover {
+    background: color-mix(in srgb, var(--bar-ink) 12%, transparent);
+}
+
+.pf-partsbtn__n {
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    border-radius: var(--r-pill);
+    display: grid;
+    place-items: center;
+    background: var(--gold);
+    color: var(--gold-ink);
+    font-family: var(--f-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+.pf-partsbtn__n[data-zero="1"] {
+    background: color-mix(in srgb, var(--bar-ink) 18%, transparent);
+    color: var(--bar-ink);
+}
+
+/* indeterminate progress under the bar */
+.pf-prog {
+    height: 2px;
+    background: var(--line);
+    overflow: hidden;
+    flex: none;
+}
+
+.pf-prog[hidden] {
+    display: none !important;
+}
+
+.pf-prog::after {
+    content: "";
+    display: block;
+    width: 38%;
+    height: 100%;
+    background: var(--gold);
+    animation: pf-slide 1.15s cubic-bezier(.5, 0, .5, 1) infinite;
+}
+
+@keyframes pf-slide {
+    from {
+        transform: translateX(-100%)
+    }
+
+    to {
+        transform: translateX(370%)
+    }
+}
+
+/* =========================================================================
+   Body split
+   ========================================================================= */
+.pf-body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+
+.pf-chat {
+    position: relative;
+    /* anchor for the model-number guide */
+    z-index: 0;
+    /* keeps the guide's z-index local, so the mobile parts pane still slides over it */
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    background: var(--paper);
+}
+
+.pf-parts {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 0px;
+    width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+    container-type: inline-size;
+    transition: flex-basis .34s cubic-bezier(.2, .8, .3, 1), width .34s cubic-bezier(.2, .8, .3, 1);
+}
+
+.pf[data-parts="open"] .pf-parts {
+    /* PARTS-PANE WIDTH — how much of the open popup the products side
+       takes up. Increase this (and the open-state popup width above by
+       roughly the same amount) to give the products list more room. */
+    flex-basis: 560px;
+    width: 560px;
+}
+
+/* A fixed-position popup grows away from its anchor, so the parts pane takes
+   the side the panel expands into. The conversation then stays pinned to the
+   anchored edge and does not move at all when the panel opens. */
+.pf[data-mode="popup"][data-side="right"] .pf-parts {
+    order: -1;
+    border-left: 0;
+    border-right: 1px solid var(--line);
+}
+
+/* inline mode: proportional split, and a comfortable measure when closed */
+.pf[data-mode="inline"][data-parts="open"] .pf-parts {
+    flex-basis: 46%;
+    width: 46%;
+}
+
+.pf[data-mode="inline"][data-parts="closed"] .pf-chat>* {
+    max-width: 820px;
+    width: 100%;
+    margin-inline: auto;
+}
+
+/* ===== Model-number guide: fills the chat pane only ===== */
+.pf .model-popup-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    background: var(--paper);
+    animation: pf-rise .24s cubic-bezier(.2, .7, .3, 1) both;
+}
+
+.pf .model-popup-card {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+}
+
+.pf .model-popup-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    flex: none;
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+}
+
+.pf .model-popup-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    font-family: var(--f-ui);
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--t1);
+}
+
+.pf .model-popup-title svg {
+    color: var(--gold-hi);
+}
+
+.pf .model-popup-close {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: none;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--paper);
+    font-family: var(--f-ui);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--t2);
+    cursor: pointer;
+}
+
+.pf .model-popup-close:hover {
+    border-color: var(--gold);
+    background: var(--gold-wash);
+    color: var(--gold-hi);
+}
+
+.pf .model-popup-img-wrapper {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    /* JS clamps panning using this box's size */
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--panel);
+    user-select: none;
+}
+
+.pf .model-popup-img {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    transform-origin: center center;
+    -webkit-user-drag: none;
+}
+
+.pf .model-popup-zoom-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: none;
+    padding: 10px 14px;
+    background: var(--card);
+    border-top: 1px solid var(--line);
+}
+
+.pf .mp-zoom-btn {
+    display: inline-grid;
+    place-items: center;
+    min-width: 30px;
+    height: 30px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--paper);
+    font-family: var(--f-ui);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--t2);
+    cursor: pointer;
+}
+
+.pf .mp-zoom-btn:hover:not(:disabled) {
+    border-color: var(--gold);
+    background: var(--gold-wash);
+    color: var(--gold-hi);
+}
+
+.pf .mp-zoom-btn:disabled {
+    opacity: .4;
+    cursor: not-allowed;
+}
+
+.pf .mp-zoom-track {
+    position: relative;
+    flex: 1;
+    height: 6px;
+    border-radius: var(--r-pill);
+    background: var(--line);
+    cursor: pointer;
+}
+
+.pf .mp-zoom-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 0;
+    border-radius: inherit;
+    background: var(--btn);
+}
+
+.pf .mp-zoom-thumb {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--btn);
+    border: 2px solid #fff;
+    box-shadow: var(--sh-1);
+    transform: translate(-50%, -50%);
+}
+
+.pf .mp-zoom-label {
+    min-width: 40px;
+    text-align: right;
+    font-family: var(--f-ui);
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--t2);
+}
+
+.pf .mp-hint {
+    flex: none;
+    padding: 0 14px 10px;
+    background: var(--card);
+    text-align: center;
+    font-size: 11px;
+    color: var(--t3);
+}
+
+/* =========================================================================
+   Chat thread
+   ========================================================================= */
+.pf-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-behavior: smooth;
+}
+
+@keyframes pf-rise {
+    from {
+        opacity: 0;
+        transform: translateY(9px)
+    }
+
+    to {
+        opacity: 1;
+        transform: none
+    }
+}
+
+/* ---- Opening state ---- */
+
+/* ---- Scan the plate: the fastest route to a precise answer, so it gets
+       the most weight on the opening screen ---- */
+
+/* the composer's scan control is labelled, not a bare icon — it is the
+   action we most want people to take */
+
+/* ---- Messages ---- */
+.pf-msg {
+    display: flex;
+    gap: 10px;
+    animation: pf-rise .28s cubic-bezier(.2, .7, .3, 1) both
+}
+
+.pf-msg--user {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: flex-start !important;
+    justify-content: flex-end !important;
+    gap: 8px !important;
+    margin-left: auto !important;
+    width: max-content !important;
+    max-width: 85% !important;
+}
+
+.pf-av {
+    width: 30px;
+    height: 30px;
+    border-radius: var(--r-sm);
+    display: grid;
+    place-items: center;
+    flex: none;
+    margin-top: 2px;
+    font-family: var(--f-ui);
+    font-weight: 700;
+    font-size: 11px;
+}
+
+.pf-msg--ai .pf-av {
+    background: var(--gold);
+    color: var(--gold-ink)
+}
+
+.pf-msg--user .pf-av {
+    background: var(--btn);
+    color: var(--btn-ink);
+    flex: 0 0 auto !important;
+}
+
+.pf-col {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px
+}
+
+.pf-msg--user .pf-col {
+    align-items: flex-end !important;
+    flex: 0 1 auto !important;
+    min-width: max-content !important;
+    max-width: 100% !important;
+}
+
+.pf-msg--ai .pf-col {
+    flex: 1
+}
+
+/* a right-aligned dark bubble is self-evidently the user's — the byline was
+   costing a line per turn to say so */
+
+.pf-bubble {
+    padding: 10px 13px;
+    border-radius: var(--r-md);
+    font-size: 14.5px;
+    line-height: 1.58;
+    overflow-wrap: anywhere;
+}
+
+.pf-msg--user .pf-bubble {
+    background: var(--btn);
+    color: var(--btn-ink);
+    border-bottom-right-radius: var(--r-xs);
+    width: max-content !important;
+    max-width: 100% !important;
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
+    white-space: normal !important;
+}
+
+.pf-msg--ai .pf-bubble {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-bottom-left-radius: var(--r-xs);
+    box-shadow: var(--sh-1);
+}
+
+.pf-bubble> :first-child {
+    margin-top: 0
+}
+
+.pf-bubble> :last-child {
+    margin-bottom: 0
+}
+
+.pf-bubble p {
+    margin: 0 0 9px
+}
+
+.pf-bubble ul,
+.pf-bubble ol {
+    margin: 0 0 9px;
+    padding-left: 18px
+}
+
+.pf-bubble li {
+    margin: 4px 0
+}
+
+.pf-bubble li::marker {
+    color: var(--gold-hi)
+}
+
+.pf-bubble strong {
+    font-weight: 700
+}
+
+.pf-bubble a {
+    color: var(--blue);
+    text-underline-offset: 2px
+}
+
+.pf-bubble h4 {
+    margin: 0 0 6px;
+    font-family: var(--f-ui);
+    font-size: 14.5px;
+    font-weight: 700;
+    letter-spacing: -0.005em;
+}
+
+.pf-bubble code {
+    font-family: var(--f-mono);
+    font-size: .86em;
+    background: var(--gold-wash);
+    border: 1px solid var(--gold-line);
+    border-radius: var(--r-xs);
+    padding: 1px 5px;
+    color: var(--t1);
+}
+
+.pf-msg--user .pf-bubble code {
+    background: color-mix(in srgb, var(--btn-ink) 16%, transparent);
+    border-color: color-mix(in srgb, var(--btn-ink) 24%, transparent);
+    color: inherit;
+}
+
+/* ---- Streaming ---- */
+.pf-caret {
+    display: inline-block;
+    width: 7px;
+    height: 1.05em;
+    vertical-align: -2px;
+    margin-left: 2px;
+    border-radius: 1px;
+    background: var(--gold);
+    animation: pf-blink 1s steps(2, start) infinite;
+}
+
+@keyframes pf-blink {
+    50% {
+        opacity: 0
+    }
+}
+
+.pf-working {
+    display: flex;
+    flex-direction: column;
+    gap: 10px
+}
+
+.pf-working__l {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--f-mono);
+    font-size: 11px;
+    letter-spacing: .04em;
+    color: var(--t2);
+}
+
+@keyframes pf-spin {
+    to {
+        transform: rotate(360deg)
+    }
+}
+
+.pf-skel {
+    display: flex;
+    flex-direction: column;
+    gap: 7px
+}
+
+.pf-skel i {
+    display: block;
+    height: 9px;
+    border-radius: var(--r-pill);
+    background: linear-gradient(90deg, var(--line-soft) 25%, var(--line) 37%, var(--line-soft) 63%);
+    background-size: 400% 100%;
+    animation: pf-shim 1.4s ease infinite;
+}
+
+.pf-skel i:nth-child(1) {
+    width: 93%
+}
+
+.pf-skel i:nth-child(2) {
+    width: 78%;
+    animation-delay: .12s
+}
+
+.pf-skel i:nth-child(3) {
+    width: 56%;
+    animation-delay: .24s
+}
+
+@keyframes pf-shim {
+    from {
+        background-position: 100% 0
+    }
+
+    to {
+        background-position: 0 0
+    }
+}
+
+/* ---- Results-ready card: the attention beat ---- */
+
+@keyframes pf-thump {
+
+    0%,
+    100% {
+        transform: scale(1)
+    }
+
+    8% {
+        transform: scale(1.12)
+    }
+
+    16% {
+        transform: scale(1)
+    }
+}
+
+/* ---- Actions ---- */
+
+/* ---- Error ---- */
+
+/* =========================================================================
+   Detected details
+   ========================================================================= */
+/* One scrolling row, not a wrapping block. As a block this measured 166px —
+   more than half the height of the conversation it was describing. */
+.pf-detected,
+.entity-panel {
+    flex: none !important;
+    border-top: 1px solid var(--line) !important;
+    background: var(--card) !important;
+    padding: 8px 12px !important;
+    display: flex;
+    align-items: flex-start !important;
+    gap: 9px !important;
+    min-width: 0 !important;
+    flex-wrap: wrap !important;
+}
+
+.pf-detected[style*="display: none"],
+.pf-detected[style*="display:none"],
+.entity-panel[style*="display: none"],
+.entity-panel[style*="display:none"],
+#entity-panel[style*="display: none"],
+#entity-panel[style*="display:none"] {
+    display: none !important;
+}
+
+.pf-detected__ic {
+    color: var(--gold-hi) !important;
+    flex: none !important;
+    margin-top: 5px !important;
+}
+
+.pf-chips,
+.entity-chips {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px 8px !important;
+    flex: 1 !important;
+    min-width: 0 !important;
+    overflow-x: visible !important;
+    padding-bottom: 1px !important;
+}
+
+.pf-chips::-webkit-scrollbar {
+    display: none
+}
+
+/* =========================================================================
+   Composer
+   ========================================================================= */
+.pf-foot {
+    flex: none;
+    padding: 8px 12px 10px;
+    border-top: 1px solid var(--line);
+    background: var(--card)
+}
+
+/* starter chips have done their job once a conversation is underway */
+.pf[data-started="1"] .pf-quick {
+    display: none
+}
+
+.pf-quick {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 9px;
+    scrollbar-width: none
+}
+
+.pf-quick::-webkit-scrollbar {
+    display: none
+}
+
+.pf-q {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: var(--r-pill);
+    border: 1px solid var(--line);
+    background: var(--paper);
+    font-family: var(--f-ui);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--t2);
+    white-space: nowrap;
+    transition: border-color .13s ease, color .13s ease, background .13s ease;
+}
+
+.pf-q svg {
+    color: var(--t3);
+    transition: color .13s ease
+}
+
+.pf-q:hover {
+    border-color: var(--gold);
+    color: var(--t1);
+    background: var(--gold-wash)
+}
+
+.pf-q:hover svg {
+    color: var(--gold-hi)
+}
+
+/* The box (scan + field) and the send button, side by side on one row. */
+.chat-input-form {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+/* Scan button, field and send on ONE row. Stacking the controls under the
+   textarea cost 37px for no benefit. */
+.pf-box {
+    display: flex;
+    align-items: flex-end;
+    flex: 1;
+    min-width: 0;
+    gap: 5px;
+    padding: 5px 5px 5px 6px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--paper);
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.pf-box:focus-within {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 3px var(--gold-wash)
+}
+
+.pf-box textarea {
+    flex: 1;
+    min-width: 0;
+    resize: none;
+    border: 0;
+    outline: none;
+    background: none;
+    color: var(--t1);
+    font-family: var(--f-body);
+    font-size: 14.5px;
+    line-height: 1.5;
+    padding: 7px 4px;
+    max-height: 140px;
+    overflow-y: auto;
+}
+
+.pf-box textarea::placeholder {
+    color: var(--t3)
+}
+
+.pf-box .pf-cico,
+.pf-box .pf-send,
+.pf-box .pf-stop {
+    align-self: flex-end;
+    margin-bottom: 0
+}
+
+.pf-box .pf-count {
+    align-self: center
+}
+
+.pf-cico {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--r-sm);
+    display: grid;
+    place-items: center;
+    color: var(--t3);
+    transition: background .13s ease, color .13s ease;
+}
+
+.pf-cico:hover {
+    background: var(--gold-wash);
+    color: var(--gold-hi)
+}
+
+/* Scan is a labeled pill (icon + "Scan"), not a bare icon square — override
+   the fixed 32px icon-only box that .pf-cico sets by default. */
+.scan-btn {
+    display: inline-flex;
+    align-items: center;
+    width: auto;
+    gap: 6px;
+    padding: 0 10px;
+    border-radius: var(--r-pill);
+    border: 1px solid var(--rust);
+    color: var(--rust);
+    font-family: var(--f-ui);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.scan-btn:hover {
+    background: var(--rust);
+    color: #fff;
+}
+
+.scan-btn__label {
+    white-space: nowrap;
+}
+
+.pf-count {
+    font-family: var(--f-mono);
+    font-size: 10.5px;
+    color: var(--t3);
+    font-variant-numeric: tabular-nums
+}
+
+.pf-count[data-over="1"] {
+    color: var(--rust)
+}
+
+.pf-send {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--r-sm);
+    display: grid;
+    place-items: center;
+    background: var(--gold);
+    color: var(--gold-ink);
+    transition: background .15s ease, opacity .15s ease, transform .1s ease;
+}
+
+.pf-send:hover:not(:disabled) {
+    background: var(--gold-hi)
+}
+
+.pf-send:active:not(:disabled) {
+    transform: translateY(1px)
+}
+
+.pf-send:disabled {
+    background: var(--line);
+    color: var(--t3);
+    cursor: not-allowed
+}
+
+.pf-legal {
+    margin-top: 6px;
+    text-align: center;
+    font-size: 10.5px;
+    line-height: 1.4;
+    color: var(--t3)
+}
+
+/* =========================================================================
+   Parts pane
+   ========================================================================= */
+.pf-parts__in {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 472px
+}
+
+.pf[data-mode="inline"] .pf-parts__in {
+    min-width: 340px
+}
+
+.pf-tabs {
+    display: flex;
+    gap: 2px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--line);
+    background: var(--card);
+    flex: none;
+}
+
+.pf-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 11px 9px;
+    border-bottom: 2px solid transparent;
+    font-family: var(--f-ui);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--t3);
+    white-space: nowrap;
+    transition: color .13s ease, border-color .13s ease;
+}
+
+.pf-tab:hover {
+    color: var(--t1)
+}
+
+.pf-tab__s {
+    display: none
+}
+
+.pf-tab__ic {
+    display: inline-flex;
+    flex: none;
+    width: 13px;
+    height: 13px;
+}
+
+.pf-tab__ic svg {
+    width: 100%;
+    height: 100%;
+}
+
+/* Only one tab's product list should ever be visible at once. Nothing
+   previously hid the inactive panels, so Catalog / AI / Final all stacked
+   and showed together regardless of which tab was selected. */
+.tab-panel {
+    display: none;
+}
+
+.tab-panel.active {
+    display: block;
+}
+
+.pf-tab[aria-selected="true"],
+.pf-tab.active {
+    color: var(--t1);
+    border-bottom-color: var(--t1)
+}
+
+.pf-tab[data-tab="catalog"][aria-selected="true"],
+.pf-tab[data-tab="catalog"].active {
+    color: var(--blue);
+    border-bottom-color: var(--blue)
+}
+
+.pf-tab[data-tab="ai"][aria-selected="true"],
+.pf-tab[data-tab="ai"].active {
+    color: var(--gold-hi);
+    border-bottom-color: var(--gold)
+}
+
+.pf-tab[data-tab="final"][aria-selected="true"],
+.pf-tab[data-tab="final"].active {
+    color: var(--btn);
+    border-bottom-color: var(--btn)
+}
+
+.pf-badge {
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    border-radius: var(--r-pill);
+    display: inline-grid;
+    place-items: center;
+    background: var(--line-soft);
+    border: 1px solid var(--line);
+    color: var(--t3);
+    font-family: var(--f-ui);
+    font-weight: 700;
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+}
+
+.pf-tab[data-tab="catalog"].active .pf-badge,
+.pf-tab[data-tab="catalog"][aria-selected="true"] .pf-badge {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #fff
+}
+
+.pf-tab[data-tab="ai"].active .pf-badge,
+.pf-tab[data-tab="ai"][aria-selected="true"] .pf-badge {
+    background: var(--gold);
+    border-color: var(--gold);
+    color: var(--gold-ink)
+}
+
+.pf-tab[data-tab="final"].active .pf-badge,
+.pf-tab[data-tab="final"][aria-selected="true"] .pf-badge {
+    background: var(--btn);
+    border-color: var(--btn);
+    color: var(--btn-ink)
+}
+
+/* ---- Context strip ---- */
+
+/* ---- Toolbar ---- */
+
+.pf-select {
+    font-family: var(--f-ui);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--t1);
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    padding: 6px 8px;
+    cursor: pointer;
+}
+
+/* Model picker is a backend concern, not part of the storefront chrome —
+   keep it in the DOM (so existing change-handler JS keeps working) but out
+   of view. */
+.model-selector {
+    display: none !important;
+}
+
+/* ---- Empty results: plain, static copy — no controls, nothing to click.
+   Shown until the assistant actually has matches to place here. ---- */
+.no-products,
+.no-ai-suggestions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    min-height: 160px;
+    margin: 10px 0;
+    padding: 22px 20px;
+    border: 1px dashed var(--line);
+    border-radius: var(--r-md);
+    background: var(--panel);
+    color: var(--t2);
+    font-family: var(--f-ui);
+    font-size: 13px;
+    line-height: 1.55;
+    max-width: 42ch;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+/* ---- Results ---- */
+
+/* Two-up card grid, matching the storefront reference. */
+.pf-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+    align-content: start;
+    width: 100%;
+}
+
+@container (max-width: 480px) {
+    .pf-grid {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+}
+
+.pf-grid>* {
+    width: 100%;
+    min-width: 0;
+}
+
+/* The "nothing here yet" placeholder reads as prose, not a catalog item —
+   let it span the full row instead of squeezing into one grid column. */
+.no-products,
+.no-ai-suggestions {
+    grid-column: 1 / -1;
+}
+
+/* ---- Card ---- */
+.pf-card {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--card);
+    overflow: hidden;
+    animation: pf-rise .32s cubic-bezier(.2, .7, .3, 1) both;
+    transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+
+.pf-card:hover {
+    border-color: var(--t1);
+    box-shadow: var(--sh-2);
+    transform: translateY(-3px)
+}
+
+/* a faint stage so the product reads as lit, rather than floating on flat paper */
+.pf-card__top {
+    position: relative;
+    border-bottom: 1px solid var(--line-soft);
+    background:
+        radial-gradient(120% 90% at 50% 22%, var(--card) 0%, transparent 70%),
+        var(--paper);
+}
+
+.pf-card__img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: contain;
+    padding: 10px;
+}
+
+/* ---- Skeleton ---- */
+.pf-sk {
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--card);
+    overflow: hidden
+}
+
+.pf-sk__b {
+    padding: 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px
+}
+
+.pf-sk b,
+.pf-sk__img {
+    display: block;
+    height: 10px;
+    border-radius: var(--r-pill);
+    background: linear-gradient(90deg, var(--line-soft) 25%, var(--line) 37%, var(--line-soft) 63%);
+    background-size: 400% 100%;
+    animation: pf-shim 1.5s ease infinite;
+}
+
+.pf-sk__img {
+    height: auto;
+    aspect-ratio: 16 / 10;
+    border-radius: 0
+}
+
+.pf-sk b:nth-of-type(1) {
+    width: 88%
+}
+
+.pf-sk b:nth-of-type(2) {
+    width: 60%
+}
+
+.pf-sk b:nth-of-type(3) {
+    width: 42%;
+    height: 17px
+}
+
+.pf-sk b:nth-of-type(4) {
+    width: 100%;
+    height: 32px;
+    border-radius: var(--r-sm)
+}
+
+/* =========================================================================
+   Parts pane — "how to use" empty state
+   ========================================================================= */
+
+/* numbered steps — a real sequence, so numbers are earned */
+
+/* connector line between steps */
+
+/* what the tabs mean */
+
+/* appliance picker — the visual anchor of the empty state */
+
+/* per-tab empty state */
+
+/* =========================================================================
+   Legacy content bridge
+   -------------------------------------------------------------------------
+   Everything above styles the widget's *shell* (header, tabs, toolbar,
+   composer) because those elements carry both their old class and a
+   matching pf-* class. The content the JS actually paints in at runtime —
+   chat bubbles, entity chips, product cards in all three tabs — was built
+   with plain, undocumented class names that had no rules anywhere, so it
+   rendered as unstyled black-on-white text no matter what the shell looked
+   like. These rules style those exact classes, using the same tokens as
+   the rest of the file, so the two finally match.
+   ========================================================================= */
+
+/* ---- Typing / working indicator ----
+   No rules existed for this at all, so the JS's classList.add("active") /
+   remove("active") toggle had nothing to hook into and the row was stuck
+   visible (plain block) from first paint. */
+.typing-indicator {
+    display: none;
+    gap: 10px;
+    animation: pf-rise .28s cubic-bezier(.2, .7, .3, 1) both;
+}
+
+.typing-indicator.active {
+    display: flex;
+}
+
+.typing-indicator .chat-avatar {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    border-radius: var(--r-pill);
+    display: grid;
+    place-items: center;
+    background: var(--gold);
+    color: var(--gold-ink);
+}
+
+.typing-indicator .typing-bubble {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 84%;
+    padding: 10px 13px;
+    border-radius: var(--r-lg);
+    font-family: var(--f-ui);
+    font-size: 13px;
+    color: var(--t2);
+    background: var(--card);
+    border: 1px solid var(--line);
+    box-shadow: var(--sh-1);
+}
+
+.typing-indicator .spinner {
+    flex: none;
+    width: 13px;
+    height: 13px;
+    border-radius: var(--r-pill);
+    border: 2px solid var(--line);
+    border-top-color: var(--gold);
+    animation: pf-spin .7s linear infinite;
+}
+
+@keyframes pf-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* ---- Chat messages ---- */
+.message {
+    display: flex;
+    gap: 10px;
+    animation: pf-rise .28s cubic-bezier(.2, .7, .3, 1) both;
+}
+
+.message.user {
+    flex-direction: row-reverse
+}
+
+.message-avatar {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    border-radius: var(--r-pill);
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+    background: var(--gold);
+    color: var(--gold-ink);
+}
+
+.message.user .message-avatar {
+    background: var(--btn);
+    color: var(--btn-ink)
+}
+
+.message-bubble {
+    min-width: 0;
+    max-width: 84%;
+    padding: 10px 13px;
+    border-radius: var(--r-lg);
+    font-family: var(--f-ui);
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--t1);
+    background: var(--card);
+    border: 1px solid var(--line);
+    box-shadow: var(--sh-1);
+}
+
+.message.user .message-bubble {
+    background: var(--btn);
+    color: var(--btn-ink);
+    border-color: var(--btn)
+}
+
+.message-bubble> :first-child {
+    margin-top: 0
+}
+
+.message-bubble> :last-child {
+    margin-bottom: 0
+}
+
+.message-bubble p {
+    margin: 0 0 9px
+}
+
+.message-bubble ul,
+.message-bubble ol {
+    margin: 0 0 9px;
+    padding-left: 18px
+}
+
+.message-bubble li {
+    margin: 4px 0
+}
+
+.message-bubble strong,
+.message-bubble b {
+    font-weight: 700
+}
+
+.message-bubble code {
+    font-family: var(--f-mono);
+    font-size: 12px;
+    background: var(--panel);
+    padding: 1px 5px;
+    border-radius: 4px;
+}
+
+/* let messages actually take on the thread's flex/gap layout — the JS
+   appends them next to #pf-thread rather than inside it */
+.assistant-chat.pf-scroll {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px 14px 10px;
+}
+
+/* ---- Detected-detail chips ---- */
+.entity-chip {
+    flex: 0 1 auto !important;
+    /* hugs its content, shrinks only when longer than the row */
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    box-sizing: border-box !important;
+    min-height: 30px !important;
+    /* every chip is the same height */
+    padding: 5px 10px !important;
+    border: 1px solid #bfdbfe !important;
+    border-radius: 6px !important;
+    background: #eff6ff !important;
+    max-width: 100% !important;
+    animation: pf-pop .26s cubic-bezier(.2, 1.3, .4, 1) both !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03) !important;
+}
+
+.entity-chip-key {
+    display: inline-flex !important;
+    align-items: center !important;
+    font-family: var(--f-mono, monospace) !important;
+    font-size: 10.5px !important;
+    letter-spacing: .06em !important;
+    text-transform: uppercase !important;
+    font-weight: 800 !important;
+    color: #1360c5 !important;
+    background: transparent !important;
+    padding: 0 !important;
+    white-space: nowrap !important;
+    flex: none !important;
+    /* label never shrinks or wraps */
+    line-height: 1 !important;
+}
+
+.entity-chip-val {
+    font-family: var(--f-ui, sans-serif) !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    letter-spacing: .01em !important;
+    color: #121826 !important;
+    padding: 0 !important;
+    min-width: 0 !important;
+    white-space: normal !important;
+    /* long values wrap INSIDE the chip */
+    overflow-wrap: anywhere !important;
+    line-height: 1.35 !important;
+}
+
+.entity-edit-btn {
+    width: auto !important;
+    height: auto !important;
+    flex: none !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    color: #1360c5 !important;
+    opacity: 1 !important;
+    border: none !important;
+    background: transparent !important;
+    padding: 0 0 0 2px !important;
+    margin-left: auto !important;
+    /* pencil stays at the chip's right edge */
+    align-self: center !important;
+    cursor: pointer !important;
+    transition: opacity .15s ease, color .15s ease !important;
+}
+
+.entity-edit-btn:hover {
+    opacity: 1 !important;
+    background: transparent !important;
+    color: #1d4ed8 !important;
+}
+
+/* ---- Product cards: Catalog tab ---- */
+
+.availability {
+    font-size: 11.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 4px
+}
+
+.availability.backorder,
+.availability.eta,
+.availability.limited {
+    color: var(--gold-hi)
+}
+
+.availability.out {
+    color: var(--rust)
+}
+
+.availability.unknown {
+    color: var(--t3)
+}
+
+.availability.substitute {
+    color: var(--t2)
+}
+
+.add-to-cart-btn,
+.view-substitute-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 9px 10px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: var(--btn);
+    color: var(--btn-ink);
+    font-family: var(--f-ui);
+    font-size: 12.5px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background .14s ease;
+}
+
+.add-to-cart-btn:hover,
+.view-substitute-btn:hover {
+    background: var(--btn-hi)
+}
+
+.add-to-cart-btn:disabled {
+    background: var(--line);
+    color: var(--t3);
+    cursor: not-allowed
+}
+
+/* ---- AI-suggested cards, both inline-in-chat and the AI Suggested tab ---- */
+.ai-suggestion-card {
+    display: flex;
+    gap: 10px;
+    padding: 11px;
+    border: 1px solid var(--gold-line);
+    border-radius: var(--r-md);
+    background: var(--gold-wash);
+    text-decoration: none;
+    color: inherit;
+    margin-bottom: 8px;
+    transition: border-color .13s ease, box-shadow .13s ease;
+}
+
+.ai-suggestion-card:last-child {
+    margin-bottom: 0
+}
+
+.ai-suggestion-card:hover {
+    border-color: var(--gold);
+    box-shadow: var(--sh-1)
+}
+
+.ai-suggestion-card.static-card {
+    cursor: default
+}
+
+.ai-suggestion-img {
+    flex: none;
+    width: 56px;
+    height: 56px;
+    object-fit: contain;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    padding: 6px;
+}
+
+.ai-suggestion-body {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px
+}
+
+.ai-suggestion-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    width: fit-content;
+    font-family: var(--f-ui);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--gold-ink);
+    background: var(--gold);
+    border-radius: var(--r-xs);
+    padding: 3px 7px;
+}
+
+.ai-suggestion-name {
+    font-family: var(--f-ui);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.35
+}
+
+.ai-suggestion-sku-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap
+}
+
+.ai-suggestion-sku {
+    font-family: var(--f-mono);
+    font-size: 11.5px;
+    color: var(--t2)
+}
+
+.ai-suggestion-reason {
+    font-size: 11.5px;
+    color: var(--t2);
+    line-height: 1.45
+}
+
+.ai-suggestion-price {
+    flex: none;
+    align-self: center;
+    font-family: var(--f-ui);
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--t1)
+}
+
+.copy-part-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid var(--gold-line);
+    border-radius: var(--r-xs);
+    padding: 2px 7px;
+    background: var(--card);
+    font-family: var(--f-ui);
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--gold-hi);
+    cursor: pointer;
+}
+
+.copy-part-btn:hover {
+    background: var(--gold);
+    color: var(--gold-ink);
+    border-color: var(--gold)
+}
+
+/* ---- Final View: recommended-products grid ---- */
+.final-view-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%
+}
+
+.final-products-section-header {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-family: var(--f-ui);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--t2);
+}
+
+.final-products-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+}
+
+/* ---- Final View: diagnostic cause cards ---- */
+.final-cause-card {
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--card);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.final-cause-header {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-family: var(--f-ui);
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--t1);
+}
+
+.final-cause-header svg {
+    color: var(--gold-hi);
+    flex: none
+}
+
+.final-cause-desc-collapsed {
+    font-size: 12.5px;
+    color: var(--t2);
+    line-height: 1.5
+}
+
+.final-cause-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap
+}
+
+.final-cause-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    padding: 6px 10px;
+    background: var(--paper);
+    font-family: var(--f-ui);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--t2);
+    cursor: pointer;
+}
+
+.final-cause-btn:hover {
+    border-color: var(--gold);
+    color: var(--gold-hi);
+    background: var(--gold-wash)
+}
+
+.final-cause-expandable {
+    border-top: 1px dashed var(--line);
+    padding-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px
+}
+
+.final-cause-full-desc {
+    font-size: 12.5px;
+    color: var(--t2);
+    line-height: 1.55
+}
+
+.final-howto-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px
+}
+
+.final-howto-list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 12.5px;
+    color: var(--t2);
+    line-height: 1.6
+}
+
+/* =========================================================================
+   Toast
+   ========================================================================= */
+.chat-toast {
+    position: absolute;
+    left: 50%;
+    bottom: 96px;
+    transform: translate(-50%, 12px);
+    padding: 9px 15px;
+    border-radius: var(--r-pill);
+    background: var(--btn);
+    color: var(--btn-ink);
+    font-family: var(--f-ui);
+    font-size: 12.5px;
+    font-weight: 600;
+    box-shadow: var(--sh-2);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s ease, transform .2s ease;
+    z-index: 40;
+}
+
+.chat-toast.show {
+    opacity: 1;
+    transform: translate(-50%, 0)
+}
+
+/* =========================================================================
+   Scrollbars
+   ========================================================================= */
+.pf-scroll::-webkit-scrollbar,
+.pf-results::-webkit-scrollbar,
+.pf-box textarea::-webkit-scrollbar {
+    width: 10px
+}
+
+.pf-scroll::-webkit-scrollbar-thumb,
+.pf-results::-webkit-scrollbar-thumb,
+.pf-box textarea::-webkit-scrollbar-thumb {
+    background: var(--line);
+    border: 3px solid transparent;
+    background-clip: content-box;
+    border-radius: var(--r-pill);
+}
+
+/* =========================================================================
+   Responsive
+   ========================================================================= */
+
+/* Narrow panel: parts becomes a full overlay of the panel */
+@media (max-width: 1040px) {
+    .pf[data-mode="popup"][data-parts="open"] .pf-panel {
+        width: min(940px, calc(100vw - 44px))
+    }
+}
+
+
+
+@media (max-width: 900px) {
+    .pf[data-mode="popup"] .pf-panel {
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        width: 100% !important;
+        height: 100vh;
+        height: 100dvh;
+        border-radius: 0;
+        border-left: 0;
+        border-right: 0;
+        border-bottom: 0;
+    }
+
+    .pf[data-mode="popup"] .pf-launcher {
+        right: 16px;
+        bottom: 16px
+    }
+
+    /* one pane at a time */
+    .pf-parts {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        flex-basis: auto !important;
+        width: 100% !important;
+        border-left: 0;
+        border-right: 0;
+        transform: translateX(100%);
+        transition: transform .3s cubic-bezier(.2, .8, .3, 1);
+    }
+
+    .pf[data-parts="open"] .pf-parts {
+        transform: none
+    }
+
+    .pf-body {
+        position: relative
+    }
+
+    .pf-parts__in {
+        min-width: 0 !important;
+        width: 100% !important;
+    }
+
+    .pf[data-mode="inline"][data-parts="closed"] .pf-chat>* {
+        max-width: none
+    }
+
+    .pf-tab__l {
+        display: inline !important;
+    }
+
+    .pf-tab__s {
+        display: none !important;
+    }
+
+    .pf-tab {
+        padding: 10px 8px;
+        gap: 5px;
+        font-size: 12px;
+    }
+
+    .pf-tabs {
+        padding: 0 8px;
+        align-items: center;
+    }
+
+    .pf-tabs-arrow {
+        margin-left: auto;
+        padding: 4px 8px;
+    }
+
+    .pf-legal {
+        font-size: 10px
+    }
+
+
+
+
+
+    .pf-grid {
+        gap: 9px
+    }
+
+
+
+    .pf-foot {
+        padding: 9px 11px 12px
+    }
+
+
+
+    .pf-msg--user .pf-col {
+        max-width: 88%
+    }
+
+
+
+
+}
+
+@media (max-width: 600px) {
+    .pf-bar {
+        padding: 8px 10px;
+        gap: 6px;
+    }
+
+    .pf-bar__id h2 {
+        font-size: 13.5px;
+    }
+
+    .pf-onboard {
+        padding: 10px 10px !important;
+    }
+
+    .pf-onboard__eyebrow {
+        margin-bottom: 4px;
+    }
+
+    .pf-onboard__h {
+        font-size: 14.5px;
+        margin-bottom: 4px;
+    }
+
+    .pf-onboard__sub {
+        font-size: 12px;
+        line-height: 1.4;
+        margin-bottom: 10px;
+    }
+
+    .pf-onboard__steps {
+        margin-bottom: 12px;
+        gap: 2px;
+    }
+
+    .pf-onboard__step {
+        padding: 4px 0;
+        gap: 10px;
+    }
+
+    .pf-onboard__step strong {
+        font-size: 12.5px;
+    }
+
+    .pf-onboard__step p {
+        font-size: 11.5px;
+        line-height: 1.4;
+    }
+}
+
+@media (max-width: 540px) {
+    .pf-grid {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+}
+
+@media (max-width: 480px) {
+
+
+    .pf-bar {
+        padding: 8px 8px;
+        gap: 6px
+    }
+
+    .pf-status {
+        display: none !important;
+    }
+
+    .pf-clear-btn span {
+        display: none !important;
+    }
+
+    .pf-clear-btn {
+        padding: 0 6px !important;
+    }
+
+    .pf-partsbtn {
+        padding: 0 7px;
+        gap: 4px;
+        font-size: 11.5px;
+    }
+
+    .pf-partsbtn__label {
+        font-size: 11.5px;
+    }
+
+    .pf-msg--user .pf-col {
+        max-width: 94%;
+    }
+
+
+
+
+
+
+}
+
+@media (max-width: 380px) {
+    .scan-btn__label {
+        display: none !important;
+    }
+
+    .scan-btn {
+        padding: 0 6px !important;
+    }
+
+    .pf-tab {
+        padding: 8px 5px;
+        gap: 4px;
+        font-size: 11px;
+    }
+
+    .pf-badge {
+        min-width: 17px;
+        height: 17px;
+        padding: 0 4px;
+        font-size: 9.5px;
+    }
+}
+
+/* =========================================================================
+   Motion preference
+   ========================================================================= */
+@media (prefers-reduced-motion: reduce) {
+
+    .pf *,
+    .pf *::before,
+    .pf *::after {
+        animation-duration: .001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .001ms !important;
+    }
+
+    .pf-scroll {
+        scroll-behavior: auto
+    }
+
+    .pf-skel i,
+    .pf-sk b,
+    .pf-sk__img {
+        background: var(--line-soft)
+    }
+
+    .pf-prog::after {
+        animation: none;
+        width: 100%
+    }
+}
+
+/* =========================================================================
+   Welcome panel — shown in the chat pane before the first message.
+   Hides itself automatically once a message lands in .pf-thread, or once
+   data-started="1" is set on the root (belt-and-suspenders).
+   ========================================================================= */
+.pf-welcome {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px 16px 4px;
+}
+
+.pf[data-started="1"] .pf-welcome,
+.pf-scroll:has(#pf-thread:not(:empty)) .pf-welcome {
+    display: none;
+}
+
+.pf-welcome__tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 6px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    color: var(--t2);
+    cursor: pointer;
+    transition: border-color .14s ease, background .14s ease, color .14s ease;
+}
+
+.pf-welcome__tile:hover {
+    border-color: var(--blue-line);
+    background: var(--blue-wash);
+    color: var(--blue);
+}
+
+.pf-welcome__tile span {
+    font-family: var(--f-ui);
+    font-size: 11px;
+    font-weight: 600;
+    text-align: center;
+    line-height: 1.25;
+}
+
+/* =========================================================================
+   Products-panel onboarding card — shown in the "Everything" tab before
+   any parts have been matched.
+   ========================================================================= */
+.pf-onboard {
+    grid-column: 1 / -1;
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 16px 18px !important;
+    border: none !important;
+    border-radius: 0;
+    background: transparent;
+    text-align: left;
+    box-sizing: border-box;
+}
+
+.pf-onboard__eyebrow {
+    font-family: var(--f-mono, ui-monospace, monospace);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: #d22b00 !important;
+    margin: 0 0 6px;
+}
+
+.pf-onboard__h {
+    font-family: var(--f-ui, system-ui, sans-serif);
+    font-size: 16px;
+    font-weight: 800;
+    color: #111827;
+    margin: 0 0 6px;
+    line-height: 1.35;
+}
+
+.pf-onboard__sub {
+    font-size: 13px;
+    color: #4b5563;
+    line-height: 1.5;
+    margin: 0 0 16px;
+}
+
+.pf-onboard__steps {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 20px;
+}
+
+.pf-onboard__step {
+    position: relative;
+    display: flex;
+    gap: 14px;
+    padding: 8px 0;
+}
+
+.pf-onboard__n {
+    position: relative;
+    z-index: 2;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #2563eb;
+    color: #ffffff;
+    font-family: var(--f-mono, ui-monospace, monospace);
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+/* Dynamic vertical connector line between step circles */
+.pf-onboard__step:not(:last-of-type)::after {
+    content: "";
+    position: absolute;
+    top: 26px;
+    left: 10px;
+    bottom: -4px;
+    width: 2px;
+    background: #e5e7eb;
+    z-index: 1;
+}
+
+.pf-onboard__step strong {
+    display: block;
+    font-family: var(--f-ui, system-ui, sans-serif);
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #111827;
+    margin-bottom: 2px;
+}
+
+.pf-onboard__step p {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: #4b5563;
+}
+
+/* =========================================================================
+   UI Refinements to match Reference Screenshots
+   ========================================================================= */
+
+/* Top Header Bar */
+.pf-bar {
+    background: #1568c8 !important;
+    padding: 10px 14px;
+    height: 48px;
+}
+
+.pf-bar__mark {
+    background: #d22b00 !important;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    color: #ffffff !important;
+}
+
+.pf-bar__id h2 {
+    font-size: 15px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.pf-status span {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.pf-bico {
+    color: rgba(255, 255, 255, 0.8) !important;
+}
+
+.pf-bico:hover {
+    color: #ffffff !important;
+    background: rgba(255, 255, 255, 0.15) !important;
+}
+
+/* Query Subbar */
+.pf-query-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 12.5px;
+    color: #475569;
+}
+
+/* Toolbar count and sort */
+
+.pf-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    margin-bottom: 2px;
+}
+
+.pf-card:hover {
+    transform: translateY(-2px);
+    border-color: #cbd5e1;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.pf-card__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.pf-card__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+.pf-card__badge--confirmed {
+    background: #1e40af;
+    color: #ffffff;
+}
+
+.pf-card__badge--aipick {
+    background: #dc2626;
+    color: #ffffff;
+}
+
+.pf-card__img {
+    height: 120px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #ffffff;
+}
+
+.pf-card__img img {
+    max-height: 100%;
+    max-width: 100%;
+    object-fit: contain;
+}
+
+.pf-card__title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.35;
+    margin: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.pf-card__sku {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: #64748b;
+    font-family: var(--f-mono);
+}
+
+.pf-card__copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 11px;
+    color: #475569;
+    cursor: pointer;
+}
+
+.pf-card__copy:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
+.pf-card__reason {
+    display: flex;
+    align-items: flex-start;
+    gap: 5px;
+    font-size: 11.5px;
+    color: #475569;
+    line-height: 1.3;
+}
+
+.pf-card__reason-ic {
+    color: #16a34a;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.pf-card__price-stock {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 4px;
+}
+
+.pf-card__price {
+    font-size: 16px;
+    font-weight: 800;
+    color: #0f172a;
+}
+
+.pf-card__stock {
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+.pf-card__stock--in {
+    color: #16a34a;
+}
+
+.pf-card__stock--low {
+    color: #dc2626;
+}
+
+.pf-card__actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.pf-card__btn-view {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #1e40af;
+    color: #ffffff;
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background 0.15s ease;
+}
+
+.pf-card__btn-view:hover {
+    background: #1d4ed8;
+    color: #ffffff;
+}
+
+/* Collapsible Substitute Toggle Row & Panel inside .pf-card */
+.pf-card__sub-toggle-wrap {
+    margin-top: 10px;
+    border-top: 1px solid var(--border, #e2e8f0);
+    padding-top: 10px;
+}
+
+.pf-card__sub-toggle-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--surface-subtle, #f8fafc);
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary, #1e293b);
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.pf-card__sub-toggle-btn:hover {
+    background: var(--surface-hover, #f1f5f9);
+    border-color: var(--border-hover, #cbd5e1);
+}
+
+.pf-card__sub-toggle-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-primary, #1e293b);
+}
+
+.pf-card__sub-chevron {
+    transition: transform 0.2s ease;
+    color: var(--text-secondary, #64748b);
+}
+
+.pf-card__sub-toggle-btn.is-open .pf-card__sub-chevron {
+    transform: rotate(180deg);
+}
+
+.pf-card__sub-panel {
+    margin-top: 8px;
+    padding: 12px;
+    background: var(--surface-subtle, #f8fafc);
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.pf-card__sub-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.pf-card__sub-col {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.pf-card__sub-col-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-secondary, #64748b);
+}
+
+.pf-card__sub-col-val {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-primary, #0f172a);
+    word-break: break-word;
+}
+
+.pf-card__sub-meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--border, #e2e8f0);
+}
+
+.pf-card__sub-price {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-primary, #0f172a);
+}
+
+.pf-card__sub-status {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #dc2626;
+}
+
+.pf-card__btn-sub-view {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface, #ffffff);
+    color: var(--text-primary, #1e293b);
+    border: 1.5px solid var(--border, #cbd5e1);
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.pf-card__btn-sub-view:hover {
+    background: var(--surface-hover, #f1f5f9);
+    border-color: #94a3b8;
+    color: var(--text-primary, #0f172a);
+}
+
+/* Chat Welcome Screen */
+.pf-welcome {
+    display: flex;
+    flex-direction: column;
+    gap: 18px !important;
+    padding: 0 !important;
+}
+
+/* Onboarding panel boxes & code highlight */
+.pf-onboard__step code,
+.pf-code {
+    background-color: #ffffff !important;
+    border: 1px solid #d1d5db !important;
+    border-radius: 4px !important;
+    padding: 2px 6px !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    color: #111827 !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+    display: inline-block !important;
+}
+
+.pf-tabs-arrow {
+    background: transparent;
+    border: none;
+    font-size: 20px;
+    font-weight: 500;
+    color: #6b7280;
+    cursor: pointer;
+    padding: 4px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: auto;
+    border-radius: 4px;
+    line-height: 1;
+    transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.pf-tabs-arrow:hover {
+    color: #111827;
+    background-color: #f3f4f6;
+}
+
+/* User & AI Messages */
+.pf-av {
+    width: 28px !important;
+    height: 28px !important;
+    border-radius: 6px !important;
+    display: grid !important;
+    place-items: center !important;
+    font-weight: 700 !important;
+    font-size: 12px !important;
+}
+
+.pf-msg--ai .pf-av {
+    background: #dc2626 !important;
+    color: #ffffff !important;
+}
+
+.pf-msg--user .pf-av {
+    background: #1e40af !important;
+    color: #ffffff !important;
+}
+
+.pf-msg--user .pf-bubble {
+    background: #1e40af !important;
+    color: #ffffff !important;
+    border-radius: 12px 12px 2px 12px !important;
+    width: max-content !important;
+    max-width: 100% !important;
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
+    white-space: normal !important;
+}
+
+.pf-msg--ai .pf-bubble {
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    color: #0f172a !important;
+    border-radius: 2px 12px 12px 12px !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
+}
+
+/* Detected Chips */
+.pf-detected {
+    background: #ffffff;
+    border-top: 1px solid #e2e8f0;
+    padding: 8px 12px;
+}
+
+/* Input Area */
+.scan-btn {
+    border: 1px solid #dc2626 !important;
+    color: #dc2626 !important;
+    background: #ffffff !important;
+    border-radius: 6px !important;
+    padding: 4px 10px !important;
+    font-weight: 700 !important;
+    transition: all 0.15s ease;
+}
+
+.scan-btn:hover {
+    background: #dc2626 !important;
+    color: #ffffff !important;
+}
+
+.pf-send {
+    background: #1e40af !important;
+    color: #ffffff !important;
+    border-radius: 8px !important;
+    width: 36px !important;
+    height: 36px !important;
+}
+
+.pf-send:hover:not(:disabled) {
+    background: #1d4ed8 !important;
+}
+
+/* Appliance Tiles Grid in Onboarding View (matches Screenshot 5) */
+.pf-onboard__divider {
+    display: flex;
+    align-items: center;
+    text-align: center;
+    margin: 20px 0 12px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--t3, #8b95a1);
+}
+
+.pf-onboard__divider::before,
+.pf-onboard__divider::after {
+    content: "";
+    flex: 1;
+    border-bottom: 1px dashed var(--line, #e1e6eb);
+}
+
+.pf-onboard__divider span {
+    padding: 0 10px;
+}
+
+.pf-onboard__tiles {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.pf-onboard__tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 14px 8px;
+    background: #ffffff;
+    border: 1px solid #e1e6eb;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #1b2733;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.pf-onboard__tile:hover {
+    border-color: #1568c8;
+    color: #1568c8;
+    background: #f8fafc;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.pf-onboard__tile-ic {
+    color: #5a6672;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.pf-onboard__tile:hover .pf-onboard__tile-ic {
+    color: #1568c8;
+}
+
+/* Input Focus & Stop Button */
+.pf-box:focus-within {
+    border-color: #1568c8 !important;
+    box-shadow: 0 0 0 2px rgba(21, 104, 200, 0.15) !important;
+}
+
+/* Skeleton Loading Cards (matches Screenshot 4) */
+
+@keyframes pf-skeleton-pulse {
+    0% {
+        background-position: 200% 0;
+    }
+
+    100% {
+        background-position: -200% 0;
+    }
+}
+
+/* =========================================================================
+   Message Input Area Refinements (Matches Reference Screenshot)
+   ========================================================================= */
+.pf-foot {
+    background: #ffffff !important;
+    border-top: 1px solid #e2e8f0 !important;
+    padding: 8px 14px 6px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 6px !important;
+    margin-top: auto !important;
+}
+
+.chat-input-form {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    width: 100% !important;
+}
+
+.pf-box.input-wrapper {
+    flex: 1 !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    background: #ffffff !important;
+    border: 1px solid #fee2e2 !important;
+    border-radius: 10px !important;
+    padding: 4px 6px 4px 8px !important;
+    height: 42px !important;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.pf-box.input-wrapper:focus-within {
+    border-color: #d22b00 !important;
+    box-shadow: 0 0 0 2px rgba(210, 43, 0, 0.12) !important;
+}
+
+.scan-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    background: #fef2f2 !important;
+    border: 1px solid #fca5a5 !important;
+    color: #d22b00 !important;
+    border-radius: 6px !important;
+    padding: 0 10px !important;
+    height: 32px !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+    cursor: pointer !important;
+    flex-shrink: 0 !important;
+    transition: all 0.15s ease !important;
+}
+
+/* =========================================================================
+   Clear All Button & Image Scanning Visual Indicator
+   ========================================================================= */
+.pf-clear-btn {
+    display: inline-flex;
+    align-items: center !important;
+    gap: 6px !important;
+    height: 30px !important;
+    padding: 0 10px !important;
+    background: rgba(255, 255, 255, 0.14) !important;
+    border: 1px solid rgba(255, 255, 255, 0.28) !important;
+    border-radius: 6px !important;
+    font-family: var(--f-ui, sans-serif) !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    color: #ffffff !important;
+    cursor: pointer !important;
+    white-space: nowrap !important;
+    transition: background 0.15s ease, border-color 0.15s ease !important;
+}
+
+.pf-clear-btn[style*="display: none"],
+.pf-clear-btn[style*="display:none"] {
+    display: none !important;
+}
+
+.pf-clear-btn:hover {
+    background: rgba(255, 255, 255, 0.24) !important;
+    border-color: rgba(255, 255, 255, 0.45) !important;
+    color: #ffffff !important;
+}
+
+.pf-clear-btn svg {
+    flex: none !important;
+    stroke: currentColor !important;
+    opacity: 0.95 !important;
+}
+
+/* Scanning Bubble & Preview */
+.pf-bubble--scan-loading {
+    display: flex !important;
+    align-items: center !important;
+    gap: 12px !important;
+    padding: 10px 14px !important;
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 12px !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04) !important;
+}
+
+.pf-scan-preview {
+    position: relative !important;
+    width: 44px !important;
+    height: 44px !important;
+    border-radius: 8px !important;
+    overflow: hidden !important;
+    flex: none !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #0f172a !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+.pf-scan-thumb {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    opacity: 0.85 !important;
+}
+
+.pf-scan-thumb-ph {
+    font-size: 20px !important;
+}
+
+.pf-scan-laser {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: 3px !important;
+    background: linear-gradient(90deg, transparent, #ef4444, #3b82f6, transparent) !important;
+    box-shadow: 0 0 8px #ef4444 !important;
+    animation: pfScanLaser 1.4s infinite ease-in-out alternate !important;
+}
+
+@keyframes pfScanLaser {
+    0% {
+        top: 0%;
+    }
+
+    100% {
+        top: calc(100% - 3px);
+    }
+}
+
+.pf-scan-text {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 2px !important;
+    font-size: 13px !important;
+    color: #1e293b !important;
+}
+
+.pf-scan-text strong {
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+}
+
+.pf-scan-sub {
+    font-size: 11.5px !important;
+    color: #64748b !important;
+}
+
+.pf-scan-spinner {
+    display: inline-block !important;
+    width: 13px !important;
+    height: 13px !important;
+    border: 2px solid #cbd5e1 !important;
+    border-top-color: #ef4444 !important;
+    border-radius: 50% !important;
+    animation: pfSpin 0.8s linear infinite !important;
+    flex: none !important;
+}
+
+@keyframes pfSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.pf-status.pf-status--scanning i {
+    background: #ef4444 !important;
+    box-shadow: 0 0 8px #ef4444 !important;
+    animation: pfPulse 0.6s infinite alternate !important;
+}
+
+@keyframes pfPulse {
+    from {
+        opacity: 0.3;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+.scan-btn.scanning {
+    background: #fee2e2 !important;
+    color: #dc2626 !important;
+    border-color: #fca5a5 !important;
+}
+
+.scan-btn:hover {
+    background: #d22b00 !important;
+    border-color: #d22b00 !important;
+    color: #ffffff !important;
+}
+
+.scan-btn svg {
+    color: currentColor !important;
+}
+
+.chat-input-form input#chat-input {
+    flex: 1 !important;
+    border: none !important;
+    outline: none !important;
+    background: transparent !important;
+    font-size: 13.5px !important;
+    font-family: inherit !important;
+    color: #1e293b !important;
+    padding: 4px 6px !important;
+    min-width: 0 !important;
+}
+
+.chat-input-form input#chat-input::placeholder {
+    color: #94a3b8 !important;
+    font-size: 13px !important;
+}
+
+.send-btn.pf-send {
+    width: 36px !important;
+    height: 36px !important;
+    border-radius: 8px !important;
+    background: #f1f5f9 !important;
+    color: #94a3b8 !important;
+    border: none !important;
+    display: grid !important;
+    place-items: center !important;
+    cursor: pointer !important;
+    flex-shrink: 0 !important;
+    transition: all 0.15s ease !important;
+}
+
+.send-btn.pf-send:not(:disabled) {
+    background: #1568c8 !important;
+    color: #ffffff !important;
+}
+
+.send-btn.pf-send:not(:disabled):hover {
+    background: #1259b0 !important;
+}
+
+.disclaimer.pf-legal {
+    font-size: 10.5px !important;
+    color: #94a3b8 !important;
+    text-align: center !important;
+    margin: 2px 0 0 !important;
+}
+
+/* =========================================================================
+   Question Asking Card UI (.qcard & .chat-suggestions)
+   ========================================================================= */
+.qcard-wrap {
+    display: flex !important;
+    align-items: flex-start !important;
+    gap: 10px !important;
+    margin: 12px 0 !important;
+    width: 100% !important;
+    animation: pfFadeUp 0.25s ease-out !important;
+}
+
+.qcard {
+    flex: 1 !important;
+    max-width: 95% !important;
+    background: #ffffff !important;
+    border: 1px solid #E2E6EE !important;
+    border-radius: 12px !important;
+    padding: 14px 16px !important;
+    box-shadow: 0 2px 8px rgba(220, 38, 38, 0.05) !important;
+    transition: all 0.2s ease !important;
+}
+
+.qcard.answered {
+    background: #fafafa !important;
+    border-color: #e5e7eb !important;
+    box-shadow: none !important;
+}
+
+.qcard-progress {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    font-family: var(--f-mono, monospace) !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    color: #d22b00 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.04em !important;
+    margin-bottom: 8px !important;
+}
+
+.qcard-dots {
+    display: flex !important;
+    gap: 4px !important;
+}
+
+.qcard-dot {
+    width: 6px !important;
+    height: 6px !important;
+    border-radius: 50% !important;
+    background: #fca5a5 !important;
+}
+
+.qcard-dot.active {
+    background: #d22b00 !important;
+    transform: scale(1.2) !important;
+}
+
+.qcard-dot.done {
+    background: #3b82f6 !important;
+}
+
+.qcard-question {
+    font-family: var(--f-ui, sans-serif) !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    color: #121826 !important;
+    line-height: 1.45 !important;
+    margin-bottom: 12px !important;
+}
+
+.qcard-options,
+.chat-suggestions-inline {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    margin-top: 8px !important;
+}
+
+.qcard-opt,
+.chat-suggestion-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 7px 14px !important;
+    background: #ffffff !important;
+    border: 1px solid #fee2e2 !important;
+    border-radius: 20px !important;
+    font-family: var(--f-ui, sans-serif) !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    color: #374151 !important;
+    cursor: pointer !important;
+    white-space: nowrap !important;
+    transition: all 0.15s ease !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
+}
+
+.qcard-opt:hover,
+.chat-suggestion-btn:hover {
+    background: #fef2f2 !important;
+    border-color: #fca5a5 !important;
+    color: #d22b00 !important;
+    transform: translateY(-1px) !important;
+    box-shadow: 0 3px 8px rgba(210, 43, 0, 0.12) !important;
+}
+
+.qcard-opt:active,
+.chat-suggestion-btn:active {
+    transform: translateY(0) !important;
+}
+
+.qcard-opt.chosen,
+.chat-suggestion-btn.selected-option {
+    background: #d22b00 !important;
+    border-color: #d22b00 !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    box-shadow: 0 2px 6px rgba(210, 43, 0, 0.25) !important;
+}
+
+.qcard-opt.other-active {
+    background: #fef2f2 !important;
+    border-color: #d22b00 !important;
+    color: #d22b00 !important;
+    font-weight: 700 !important;
+}
+
+.qcard-opt:disabled,
+.chat-suggestion-btn:disabled,
+.disabled-option {
+    opacity: 0.55 !important;
+    cursor: not-allowed !important;
+    pointer-events: none !important;
+    transform: none !important;
+}
+
+.qcard-answer-pill {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    margin-top: 10px !important;
+    padding: 4px 10px !important;
+    background: #eff6ff !important;
+    border: 1px solid #bfdbfe !important;
+    border-radius: 6px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    color: #1d4ed8 !important;
+}
+
+.qcard-answer-pill svg {
+    stroke: #1d4ed8 !important;
+}
+
+#final-products-list::-webkit-scrollbar {
+    width: 1px;
+}
+
+
+/* Handle */
+#final-products-list::-webkit-scrollbar-thumb {
+    background: #1360c5;
+}
+
+
+
+/* =========================================================================
+   Product Tabs Scroll & Clean Layout Fixes (Catalog, Everything, AI Suggested)
+   ========================================================================= */
+
+/* Ensure the tab panels grow properly to fill container height */
+
+/* 50% / 50% Equal Partition Split when parts panel is open ON DESKTOP ONLY */
+@media (min-width: 901px) {
+    .pf[data-parts="open"] .pf-parts {
+        display: flex !important;
+        flex-direction: column !important;
+        flex: 0 0 50% !important;
+        width: 50% !important;
+        min-width: 53.75% !important;
+        max-width: 50% !important;
+        box-sizing: border-box !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+    }
+
+    .pf[data-parts="open"] .pf-chat {
+        display: flex !important;
+        flex-direction: column !important;
+        flex: 0 0 50% !important;
+        width: 50% !important;
+        /* min-width: 50% !important; */
+        max-width: 46.25% !important;
+        box-sizing: border-box !important;
+        min-height: 0 !important;
+    }
+}
+
+/* Mobile single-pane view: one pane at a time (100% width overlay) */
+@media (max-width: 900px) {
+    .pf-body {
+        position: relative !important;
+        overflow: hidden !important;
+    }
+
+    .pf-chat {
+        width: 100% !important;
+        flex: 1 1 100% !important;
+        min-width: 100% !important;
+        max-width: 100% !important;
+    }
+
+    .pf-parts {
+        position: absolute !important;
+        top: 0 !important;
+        bottom: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        width: 100% !important;
+        min-width: 100% !important;
+        max-width: 100% !important;
+        height: 100% !important;
+        z-index: 20 !important;
+        transform: translateX(100%);
+        transition: transform .3s cubic-bezier(.2, .8, .3, 1) !important;
+    }
+
+    .pf[data-parts="open"] .pf-parts {
+        display: flex !important;
+        transform: translateX(0) !important;
+    }
+}
+
+.tab-panel {
+    display: none !important;
+}
+
+.tab-panel.active {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+    height: 100% !important;
+    container-type: inline-size !important;
+}
+
+/* Tab 1: Catalog Tab ("In your catalog") - 2 Column Scrollable Grid */
+#products-list {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-rows: max-content !important;
+    align-items: start !important;
+    gap: 12px !important;
+    padding: 14px !important;
+    padding-bottom: 16px !important;
+    overflow-y: auto !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: 100% !important;
+}
+
+/* Tab 2: Everything Tab ("Everything") - Full width container with cause cards & 2-col product grid */
+#final-products-list {
+    display: block !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 14px !important;
+    padding-bottom: 16px !important;
+    overflow-y: auto !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: 100% !important;
+}
+
+/* Tab 3: AI Suggested Tab ("AI suggested") - Full width container with cause cards & AI product grid */
+#ai-products-list {
+    display: block !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 14px !important;
+    padding-bottom: 16px !important;
+    overflow-y: auto !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: 100% !important;
+}
+
+/* Layout Wrappers inside Everything & AI Suggested */
+.final-view-wrap,
+.ai-view-wrap {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 6px !important;
+    width: 100% !important;
+}
+
+.cause-block-wrap {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 4px !important;
+    width: 100% !important;
+    margin-bottom: 4px !important;
+}
+
+.final-products-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-rows: max-content !important;
+    align-items: start !important;
+    gap: 12px !important;
+    width: 100% !important;
+    margin-top: 4px !important;
+    padding-bottom: 12px !important;
+}
+
+@media (max-width: 900px) {
+
+    #products-list,
+    .final-products-grid,
+    .products-list,
+    .pf-grid {
+        grid-template-columns: 1fr !important;
+        gap: 10px !important;
+    }
+}
+
+@container (max-width: 600px) {
+
+    #products-list,
+    .final-products-grid,
+    .products-list,
+    .pf-grid {
+        grid-template-columns: 1fr !important;
+        gap: 10px !important;
+    }
+}
+
+/* Cause Card Styling (Section A / AI Suggested Diagnostic Card) */
+.final-cause-card,
+.cause-block {
+    display: flex !important;
+    flex-direction: column !important;
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 10px !important;
+    padding: 10px 12px !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    margin-bottom: 4px !important;
+}
+
+.final-cause-header,
+.cause-header {
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    font-family: var(--f-ui, sans-serif) !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    margin-bottom: 4px !important;
+}
+
+.final-cause-header svg,
+.cause-header svg {
+    width: 14px !important;
+    height: 14px !important;
+    flex-shrink: 0 !important;
+    color: #d22b00 !important;
+}
+
+.final-cause-desc-row {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 4px !important;
+}
+
+.final-cause-desc-collapsed {
+    font-size: 12px !important;
+    color: #475569 !important;
+    line-height: 1.4 !important;
+    display: -webkit-box !important;
+    -webkit-line-clamp: 2 !important;
+    -webkit-box-orient: vertical !important;
+    overflow: hidden !important;
+}
+
+.final-cause-actions {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    margin-top: 2px !important;
+}
+
+.final-cause-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    background: #f8fafc !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 6px !important;
+    padding: 4px 10px !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    color: #334155 !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+}
+
+.final-cause-btn:hover {
+    background: #f1f5f9 !important;
+    border-color: #94a3b8 !important;
+    color: #0f172a !important;
+}
+
+.final-cause-btn svg {
+    width: 12px !important;
+    height: 12px !important;
+}
+
+.final-cause-expandable {
+    flex-direction: column !important;
+    gap: 12px !important;
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+    border-top: none !important;
+}
+
+.final-cause-full-desc {
+    font-size: 12.5px !important;
+    color: #334155 !important;
+    line-height: 1.6 !important;
+}
+
+.final-howto-box {
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 8px !important;
+    padding: 10px 14px !important;
+    gap: 0 !important;
+}
+
+.final-howto-list li:last-child {
+    margin-bottom: 0 !important;
+}
+
+.final-howto-list {
+    margin: 0 !important;
+    padding-left: 18px !important;
+    font-size: 12px !important;
+    color: #475569 !important;
+    line-height: 1.5 !important;
+}
+
+.final-howto-list li {
+    margin-bottom: 4px !important;
+}
+
+.final-products-section-header {
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    font-size: 12px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.04em !important;
+    text-transform: uppercase !important;
+    color: #475569 !important;
+    margin-top: 6px !important;
+    margin-bottom: 4px !important;
+}
+
+.final-products-section-header svg {
+    color: #d22b00 !important;
+}
+
+/* Card & Grid Visual Polish for Catalog, Everything, & AI Suggested */
+.final-products-grid,
+#products-list {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-rows: max-content !important;
+    align-items: start !important;
+    gap: 12px !important;
+    padding-bottom: 16px !important;
+}
+
+.pf-card {
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 10px !important;
+    padding: 10px 12px 12px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    gap: 6px !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease !important;
+    height: auto !important;
+    box-sizing: border-box !important;
+}
+
+.pf-card__body {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    gap: 6px !important;
+}
+
+.pf-card__img {
+    height: 95px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: #ffffff !important;
+    margin: 4px 0 !important;
+}
+
+.pf-card__img img {
+    max-height: 100% !important;
+    max-width: 100% !important;
+    object-fit: contain !important;
+}
+
+.pf-card__title {
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    line-height: 1.3 !important;
+    margin: 0 !important;
+    display: -webkit-box !important;
+    -webkit-line-clamp: 2 !important;
+    -webkit-box-orient: vertical !important;
+    overflow: hidden !important;
+    height: 32px !important;
+}
+
+.pf-card__sku {
+    font-size: 11px !important;
+    color: #64748b !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    height: 20px !important;
+}
+
+.pf-card__reason {
+    display: flex !important;
+    align-items: flex-start !important;
+    gap: 4px !important;
+    font-size: 11.5px !important;
+    color: #475569 !important;
+    line-height: 1.35 !important;
+    margin-top: 2px !important;
+    min-height: 34px !important;
+}
+
+.pf-card__reason-ic {
+    color: #16a34a !important;
+    font-weight: 700 !important;
+    flex-shrink: 0 !important;
+    margin-top: 1px !important;
+}
+
+.pf-card__reason-body {
+    flex: 1 !important;
+    display: block !important;
+}
+
+.pf-card__reason-text {
+    color: #475569 !important;
+    display: inline !important;
+}
+
+.pf-card__read-more {
+    background: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin-left: 2px !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    color: #1e40af !important;
+    cursor: pointer !important;
+    text-decoration: underline !important;
+    display: inline !important;
+    white-space: nowrap !important;
+}
+
+.pf-card__read-more:hover {
+    color: #1d4ed8 !important;
+}
+
+.pf-card__price-stock {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    margin-top: auto !important;
+    padding-top: 6px !important;
+}
+
+.pf-card__actions {
+    display: flex !important;
+    gap: 6px !important;
+    margin-top: 6px !important;
+}
+
+.pf-card__btn-view {
+    flex: 1 !important;
+    width: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: #1e40af !important;
+    color: #ffffff !important;
+    border-radius: 8px !important;
+    padding: 6px 10px !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    text-decoration: none !important;
+    transition: background 0.15s ease !important;
+}
+
+/* ==========================================================================
+   AI LOADING & STREAMING STYLES (ChatGPT Style)
+   ========================================================================== */
+
+/* AI Loading Area inside Chat Bubble */
+.pf-working {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    padding: 4px 2px !important;
+}
+
+.pf-working__l {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    color: #1e293b !important;
+}
+
+.pf-red-spinner {
+    display: inline-block !important;
+    width: 14px !important;
+    height: 14px !important;
+    border: 2px solid #fca5a5 !important;
+    border-top-color: #d22b00 !important;
+    border-radius: 50% !important;
+    animation: pf-spin-anim 0.8s linear infinite !important;
+    flex-shrink: 0 !important;
+    box-sizing: border-box !important;
+}
+
+@keyframes pf-spin-anim {
+    0% {
+        transform: rotate(0deg);
+    }
+
+    100% {
+        transform: rotate(360deg);
+    }
+}
+
+/* Chat Bubble Skeleton Lines */
+.pf-skel-group {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 6px !important;
+    margin-top: 2px !important;
+}
+
+.pf-skel {
+    height: 12px !important;
+    border-radius: 4px !important;
+    background: linear-gradient(90deg, #e2e8f0 25%, #cbd5e1 50%, #e2e8f0 75%) !important;
+    background-size: 200% 100% !important;
+    animation: pf-shimmer 1.5s infinite ease-in-out !important;
+}
+
+/* Streaming Typing Caret */
+.pf-caret {
+    display: inline-block !important;
+    width: 2.5px !important;
+    height: 1.15em !important;
+    background-color: #1e40af !important;
+    margin-left: 3px !important;
+    vertical-align: -0.15em !important;
+    animation: pf-caret-blink 0.75s infinite !important;
+}
+
+@keyframes pf-caret-blink {
+
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0;
+    }
+}
+
+/* Product Skeleton Card */
+.pf-sk {
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 10px !important;
+    padding: 10px 12px 12px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
+    height: 100% !important;
+    min-height: 260px !important;
+    box-sizing: border-box !important;
+}
+
+.pf-sk__img {
+    height: 95px !important;
+    border-radius: 6px !important;
+    background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%) !important;
+    background-size: 200% 100% !important;
+    animation: pf-shimmer 1.5s infinite ease-in-out !important;
+}
+
+.pf-sk__b {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    gap: 8px !important;
+}
+
+.pf-sk__line {
+    border-radius: 4px !important;
+    background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%) !important;
+    background-size: 200% 100% !important;
+    animation: pf-shimmer 1.5s infinite ease-in-out !important;
+}
+
+.pf-sk__btn {
+    height: 32px !important;
+    border-radius: 8px !important;
+    margin-top: auto !important;
+    background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%) !important;
+    background-size: 200% 100% !important;
+    animation: pf-shimmer 1.5s infinite ease-in-out !important;
+}
+
+@keyframes pf-shimmer {
+    0% {
+        background-position: 200% 0;
+    }
+
+    100% {
+        background-position: -200% 0;
+    }
+}
+
+/* =========================================================================
+   Model Number Guidance Overlay (Scoped inside Popup Panel)
+   ========================================================================= */
+.popup-panel {
+    position: relative;
+}
+
+.model-popup-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.75);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    backdrop-filter: blur(4px);
+    border-radius: inherit;
+    padding: 12px;
+    animation: mpFadeIn 0.2s ease;
+}
+
+@keyframes mpFadeIn {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+.model-popup-card {
+    position: relative;
+    background: #ffffff;
+    border-radius: 12px;
+    max-width: 100%;
+    max-height: 100%;
+    width: 100%;
+    height: 100%;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.model-popup-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    flex-shrink: 0;
+}
+
+.model-popup-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.model-popup-close {
+    background: none;
+    border: none;
+    font-size: 1.4rem;
+    color: #64748b;
+    cursor: pointer;
+    line-height: 1;
+    padding: 2px 8px;
+    border-radius: 6px;
+}
+
+.model-popup-close:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
+.model-popup-img-wrapper {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+    background: #0f172a;
+    user-select: none;
+    touch-action: none;
+}
+
+.model-popup-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    transition: transform 0.05s linear;
+    transform-origin: center center;
+}
+
+.model-popup-zoom-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: #f8fafc;
+    border-top: 1px solid #e2e8f0;
+    flex-shrink: 0;
+}
+
+.mp-zoom-btn {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    color: #334155;
+}
+
+.mp-zoom-btn:hover {
+    background: #f1f5f9;
+}
+
+.mp-zoom-track {
+    flex: 1;
+    height: 6px;
+    background: #cbd5e1;
+    border-radius: 3px;
+    position: relative;
+    cursor: pointer;
+}
+
+.mp-zoom-fill {
+    height: 100%;
+    background: var(--accent, #2563eb);
+    border-radius: 3px;
+    width: 0%;
+}
+
+.mp-zoom-thumb {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 14px;
+    height: 14px;
+    background: #ffffff;
+    border: 2px solid var(--accent, #2563eb);
+    border-radius: 50%;
+}
+
+.mp-zoom-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #475569;
+    min-width: 36px;
+    text-align: right;
+}
+
+.mp-hint {
+    text-align: center;
+    font-size: 0.7rem;
+    color: #94a3b8;
+    background: #f8fafc;
+    padding-bottom: 6px;
+    flex-shrink: 0;
+}
+
+/* Brand mode (/brandsmarttech): hide all price + stock/status UI */
+body.hide-pricing .pf-card__price-stock,
+body.hide-pricing .pf-card__price,
+body.hide-pricing .pf-card__stock,
+body.hide-pricing .pf-card__sub-meta-row,
+body.hide-pricing .pf-card__sub-price,
+body.hide-pricing .pf-card__sub-status,
+body.hide-pricing .ai-suggestion-price,
+body.hide-pricing .repair-part-price,
+body.hide-pricing .cause-part-price {
+    display: none !important;
+}
+
+/* keep "View details" pinned to the card bottom now that the price row is gone */
+body.hide-pricing .pf-card__actions {
+    margin-top: auto !important;
+}
+
+/* Text selection inside the USER message bubble: white highlight, dark purple text.
+   AI bubbles keep the default browser selection color. */
+.pf-msg--user .pf-bubble::selection,
+.pf-msg--user .pf-bubble *::selection,
+.message.user .message-bubble::selection,
+.message.user .message-bubble *::selection {
+    background: #ffffff !important;
+    color: var(--btn, #4c1d95) !important;
+}
+
+.pf-msg--user .pf-bubble::-moz-selection,
+.pf-msg--user .pf-bubble *::-moz-selection {
+    background: #ffffff !important;
+    color: var(--btn, #4c1d95) !important;
+}
+
+/* =========================================================================
+   FIGMA REDESIGN — "Desktop · Welcome · drawer 560" (UI only, light theme)
+   Appended last; every rule is prefixed #chat-section so it wins over the
+   older layered rules above. Sizes are exact from Figma.
+   ========================================================================= */
+#chat-section {
+    --fg-font: "Raleway", "Mulish", ui-sans-serif, system-ui, sans-serif;
+    --fg-blue: #1360C5;
+    --fg-red: #CA1C00;
+    --fg-ink: #121826;
+    --fg-mute: #474B55;
+    --fg-line: #E2E6EE;
+    --fg-line2: #C5CEDC;
+    --fg-sub: #5B616E;
+}
+
+/* ---- Header (60px) ---- */
+#chat-section .pf-bar {
+    box-sizing: border-box;
+    height: 60px;
+    padding: 0 12px 0 20px;
+    gap: 12px;
+    display: flex;
+    align-items: center;
+    background: var(--fg-blue);
+    border: 0;
+    font-family: var(--fg-font);
+}
+
+#chat-section .pf-bar .brand-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: var(--fg-red);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#chat-section .pf-bar .brand-icon svg {
+    width: 19px;
+    height: 19px;
+    stroke-width: 1.75;
+}
+
+#chat-section .pf-bar__id {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+#chat-section .pf-bar__id h2 {
+    margin: 0;
+    font: 700 17px/20px var(--fg-font);
+    color: #fff;
+}
+
+#chat-section .pf-bar__id #pf-status {
+    display: none;
+}
+
+#chat-section .pf-bar__sub {
+    margin: 0;
+    font: 500 12px/14px var(--fg-font);
+    color: #D9E4FA;
+}
+
+#chat-section .pf-bar__act {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
+#chat-section .pf-bar .pf-bico {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 10px;
+    border: 0;
+    background: transparent;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#chat-section .pf-bar .pf-bico:hover {
+    background: rgba(255, 255, 255, .14);
+}
+
+#chat-section .pf-bar .pf-bico svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.5;
+}
+
+#chat-section .pf-bar #reset-btn {
+    display: flex !important;
+}
+
+/* refresh icon always visible, as in Figma */
+#chat-section[data-started="0"] .pf-partsbtn {
+    display: none;
+}
+
+/* Parts toggle returns once results exist */
+
+/* ---- Chat pane + welcome body ---- */
+#chat-section .pf-chat,
+#chat-section .pf-chat .messages-area {
+    background: #fff;
+}
+
+#chat-section .pf-welcome {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 24px 28px 16px;
+    font-family: var(--fg-font);
+}
+
+#chat-section .pf-w-intro {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+#chat-section .pf-w-intro h2 {
+    margin: 0;
+    font: 700 24px/125% var(--fg-font);
+    color: var(--fg-ink);
+}
+
+#chat-section .pf-w-intro p {
+    margin: 0;
+    font: 400 15px/150% var(--fg-font);
+    color: var(--fg-mute);
+}
+
+#chat-section .pf-w-scangrp {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+#chat-section .pf-w-scan {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 20px;
+    background: var(--fg-blue);
+    border-radius: 16px;
+}
+
+#chat-section .pf-w-scan__top {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+}
+
+#chat-section .pf-w-scan__ic {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: var(--fg-red);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#chat-section .pf-w-scan__ic svg {
+    width: 22px;
+    height: 22px;
+}
+
+#chat-section .pf-w-scan__t {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+#chat-section .pf-w-scan__t h3 {
+    margin: 0;
+    font: 700 17px/20px var(--fg-font);
+    color: #fff;
+}
+
+#chat-section .pf-w-scan__t p {
+    margin: 0;
+    font: 400 13.5px/145% var(--fg-font);
+    color: #D9E4FA;
+}
+
+#chat-section .pf-w-scan__btns {
+    display: flex;
+    gap: 10px;
+}
+
+#chat-section .pf-w-btn {
+    box-sizing: border-box;
+    flex: 1;
+    height: 44px;
+    border-radius: 10px;
+    gap: 8px;
+    padding: 0;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font: 700 14px/16px var(--fg-font);
+}
+
+#chat-section .pf-w-btn svg {
+    width: 18px;
+    height: 18px;
+    flex: none;
+}
+
+#chat-section .pf-w-btn--solid {
+    background: #fff;
+    color: var(--fg-blue);
+    border: 0;
+}
+
+#chat-section .pf-w-btn--ghost {
+    background: transparent;
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, .55);
+}
+
+#chat-section .pf-w-btn--solid:hover {
+    background: #F1F6FE;
+}
+
+#chat-section .pf-w-btn--ghost:hover {
+    background: rgba(255, 255, 255, .12);
+}
+
+#chat-section .pf-w-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0;
+    align-self: flex-start;
+    background: none;
+    border: 0;
+    cursor: pointer;
+    font: 700 14px/16px var(--fg-font);
+    color: var(--fg-blue);
+}
+
+#chat-section .pf-w-link svg {
+    width: 18px;
+    height: 18px;
+    flex: none;
+}
+
+#chat-section .pf-w-link--sm svg {
+    width: 16px;
+    height: 16px;
+}
+
+#chat-section .pf-w-link:hover span {
+    text-decoration: underline;
+}
+
+#chat-section .pf-w-div {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+#chat-section .pf-w-div i {
+    flex: 1;
+    height: 1px;
+    background: var(--fg-line);
+}
+
+#chat-section .pf-w-div span {
+    font: 700 12px/14px var(--fg-font);
+    letter-spacing: .08em;
+    color: var(--fg-sub);
+}
+
+#chat-section .pf-w-cards {
+    display: flex;
+    gap: 12px;
+}
+
+#chat-section .pf-w-card {
+    box-sizing: border-box;
+    flex: 1;
+    min-height: 131px;
+    padding: 16px;
+    gap: 10px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    background: #fff;
+    border: 1px solid var(--fg-line);
+    border-radius: 14px;
+    font-family: var(--fg-font);
+}
+
+#chat-section .pf-w-card:hover {
+    border-color: var(--fg-blue);
+}
+
+#chat-section .pf-w-card__ic {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: #EEF3FC;
+    color: #0046BE;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#chat-section .pf-w-card__ic svg {
+    width: 20px;
+    height: 20px;
+}
+
+#chat-section .pf-w-card strong {
+    font: 700 15px/130% var(--fg-font);
+    color: var(--fg-ink);
+    white-space: nowrap;
+}
+
+#chat-section .pf-w-card small {
+    font: 400 13px/140% var(--fg-font);
+    color: var(--fg-mute);
+}
+
+#chat-section .pf-w-try {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+#chat-section .pf-w-try__l {
+    font: 800 12px/14px var(--fg-font);
+    letter-spacing: .08em;
+    color: var(--fg-sub);
+}
+
+#chat-section .pf-w-try__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+#chat-section .pf-w-chip {
+    box-sizing: border-box;
+    height: 40px;
+    padding: 0 14px;
+    background: #fff;
+    cursor: pointer;
+    border: 1px solid var(--fg-line2);
+    border-radius: 999px;
+    font: 600 13.5px/16px var(--fg-font);
+    color: var(--fg-ink);
+}
+
+#chat-section .pf-w-chip:hover {
+    border-color: var(--fg-blue);
+    color: var(--fg-blue);
+}
+
+#chat-section .pf-w-order {
+    box-sizing: border-box;
+    min-height: 60px;
+    padding: 10px 16px;
+    gap: 12px;
+    background: #F6F7F9;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    font: 400 13.5px/16px var(--fg-font);
+    color: var(--fg-mute);
+}
+
+#chat-section .pf-w-order>span {
+    flex: 1;
+}
+
+/* ---- Composer (97px): field holds Scan + input + Send ---- */
+#chat-section .pf-foot {
+    box-sizing: border-box;
+    padding: 12px 19px 10px;
+    gap: 8px;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    border-top: 1px solid var(--fg-line);
+    font-family: var(--fg-font);
+}
+
+#chat-section .pf-foot .pf-quick {
+    display: none;
+}
+
+/* chips now live in the welcome body */
+#chat-section .pf-foot .chat-input-form {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 52px;
+    padding: 4px;
+    background: #fff;
+    border: 1px solid var(--fg-line2);
+    border-radius: 14px;
+}
+
+#chat-section .pf-foot .chat-input-form:focus-within {
+    border-color: var(--fg-blue);
+    box-shadow: 0 0 0 3px rgba(19, 96, 197, .15);
+}
+
+#chat-section .pf-foot .pf-box.input-wrapper {
+    flex: 1;
+    min-width: 0;
+    height: 42px;
+    padding: 0;
+    gap: 6px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    display: flex;
+    align-items: center;
+}
+
+#chat-section .pf-foot .pf-box.input-wrapper:focus-within {
+    border: 0;
+    box-shadow: none;
+}
+
+#chat-section .pf-foot .scan-btn {
+    box-sizing: border-box;
+    flex: none;
+    height: 42px;
+    padding: 0 12px;
+    gap: 6px;
+    border-radius: 10px;
+    background: #FDF3F1;
+    border: 1px solid #F0D3CD;
+    color: var(--fg-red);
+    display: flex;
+    align-items: center;
+    font: 700 14px/16px var(--fg-font);
+}
+
+#chat-section .pf-foot .scan-btn svg {
+    width: 18px;
+    height: 18px;
+}
+
+#chat-section .pf-foot .scan-btn__label {
+    display: inline;
+    font: 700 14px/16px var(--fg-font);
+    color: var(--fg-red);
+}
+
+#chat-section .pf-foot #chat-input {
+    flex: 1;
+    min-width: 0;
+    height: 42px;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font: 400 15px/18px var(--fg-font);
+    color: var(--fg-ink);
+}
+
+#chat-section .pf-foot #chat-input::placeholder {
+    color: #8A919E;
+}
+
+#chat-section .pf-foot .send-btn.pf-send {
+    flex: none;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: var(--fg-blue);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#chat-section .pf-foot .send-btn.pf-send:disabled {
+    opacity: .55;
+}
+
+#chat-section .pf-foot .send-btn.pf-send svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.83;
+}
+
+#chat-section .pf-foot .pf-legal {
+    margin: 0;
+    font: 400 11.5px/14px var(--fg-font);
+    text-align: center;
+    color: var(--fg-sub);
+}
+
+/* ---- Welcome drawer: exact Figma height (60 header + 719 body + 97 composer = 876), no scroll ---- */
+.pf[data-mode="popup"][data-started="0"][data-parts="closed"] .pf-panel {
+    width: 560px;
+    height: 876px;
+    max-height: none;
+    border: 0;
+}
+
+#chat-section[data-started="0"] .pf-chat .messages-area {
+    overflow: hidden;
+}
+
+/* ---- Composer: win over the older !important rules (pulsing red glow on Scan, 36px send, red input border, etc.) ---- */
+#chat-section .pf-foot {
+    padding: 12px 20px 10px !important;
+    gap: 8px !important;
+    border-top: 1px solid #E2E6EE !important;
+    background: #fff !important;
+}
+
+#chat-section .pf-foot .chat-input-form {
+    box-sizing: border-box !important;
+    gap: 6px !important;
+    height: 52px !important;
+    padding: 4px !important;
+    background: #fff !important;
+    border: 1px solid #C5CEDC !important;
+    border-radius: 14px !important;
+}
+
+#chat-section .pf-foot .chat-input-form:focus-within {
+    border-color: #1360C5 !important;
+    box-shadow: 0 0 0 3px rgba(19, 96, 197, .15) !important;
+}
+
+#chat-section .pf-foot .pf-box.input-wrapper,
+#chat-section .pf-foot .pf-box.input-wrapper:focus-within {
+    border: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+    gap: 6px !important;
+    height: 42px !important;
+    border-radius: 0 !important;
+    align-items: center !important;
+    /* was inheriting flex-end from line 1088 */
+}
+
+#chat-section .pf-foot .scan-btn {
+    box-sizing: border-box !important;
+    height: 42px !important;
+    width: auto !important;
+    padding: 0 12px !important;
+    gap: 6px !important;
+    background: #FDF3F1 !important;
+    border: 1px solid #F0D3CD !important;
+    border-radius: 10px !important;
+    color: #CA1C00 !important;
+    box-shadow: none !important;
+    animation: none !important;
+    opacity: 1 !important;
+}
+
+#chat-section .pf-foot .scan-btn:hover {
+    background: #FBE6E2 !important;
+    border-color: #E8BDB4 !important;
+    color: #CA1C00 !important;
+}
+
+#chat-section .pf-foot .scan-btn.scanning {
+    background: #FBE0DB !important;
+    color: #CA1C00 !important;
+}
+
+#chat-section .pf-foot .scan-btn svg {
+    width: 18px !important;
+    height: 18px !important;
+    color: #CA1C00 !important;
+    stroke-width: 1.6 !important;
+}
+
+#chat-section .pf-foot .scan-btn .scan-btn__label {
+    display: inline !important;
+    font: 700 14px/16px var(--fg-font) !important;
+    color: #CA1C00 !important;
+}
+
+#chat-section .pf-foot .chat-input-form input#chat-input {
+    height: 42px !important;
+    padding: 0 0 0 8px !important;
+    /* was 0 — text touched the Scan pill */
+    font: 400 15px/normal var(--fg-font) !important;
+    /* was /18px — let the input centre its own text */
+    font-variant-numeric: lining-nums tabular-nums !important;
+    /* NEW: after the font shorthand */
+    font-feature-settings: 'lnum' on, 'tnum' on !important;
+    /* NEW */
+    color: #121826 !important;
+}
+
+#chat-section .pf-foot .chat-input-form input#chat-input::placeholder {
+    color: #8A919E !important;
+    font-size: 15px !important;
+}
+
+#chat-section .pf-foot .send-btn.pf-send,
+#chat-section .pf-foot .send-btn.pf-send:not(:disabled) {
+    width: 42px !important;
+    height: 42px !important;
+    border-radius: 10px !important;
+    background: #1360C5 !important;
+    color: #fff !important;
+}
+
+#chat-section .pf-foot .send-btn.pf-send:disabled {
+    opacity: .55 !important;
+    cursor: default !important;
+}
+
+#chat-section .pf-foot .send-btn.pf-send svg {
+    width: 20px !important;
+    height: 20px !important;
+}
+
+/* =========================================================================
+   PNG ICONS from static/icons/ — recolored with CSS (mask), so one file works in any color
+   ========================================================================= */
+.pf-ic {
+    display: inline-block;
+    flex: none;
+    width: var(--s, 20px);
+    height: var(--s, 20px);
+    background-color: currentColor;
+    -webkit-mask: var(--ic) center / contain no-repeat;
+    mask: var(--ic) center / contain no-repeat;
+}
+
+.pf-ic--wrench {
+    --ic: url("../icons/wrench.png");
+}
+
+.pf-ic--refresh {
+    --ic: url("../icons/refresh.png");
+}
+
+.pf-ic--x {
+    --ic: url("../icons/x.png");
+}
+
+.pf-ic--scan {
+    --ic: url("../icons/scan.png");
+}
+
+.pf-ic--upload {
+    --ic: url("../icons/upload.png");
+}
+
+.pf-ic--phone {
+    --ic: url("../icons/phone.png");
+}
+
+.pf-ic--info {
+    --ic: url("../icons/info.png");
+}
+
+.pf-ic--hash {
+    --ic: url("../icons/hash.png");
+}
+
+.pf-ic--chat {
+    --ic: url("../icons/chat.png");
+}
+
+.pf-ic--arrow {
+    --ic: url("../icons/arrow.png");
+}
+
+.pf-ic--send {
+    --ic: url("../icons/send.png");
+}
+
+#chat-section .pf-w-btn--solid .pf-ic {
+    color: #0046BE;
+}
+
+#chat-section .pf-w-card__ic .pf-ic {
+    color: #0046BE;
+}
+
+/* ---- Model plate helper ---- */
+#chat-section .pf-plate {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 24px 28px 16px;
+    font-family: var(--fg-font);
+}
+
+#chat-section .pf-plate[hidden] {
+    display: none;
+}
+
+#chat-section[data-started="1"] .pf-plate {
+    display: none;
+}
+
+#chat-section .pf-plate__back {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+    background: none;
+    font: 700 14px/16px var(--fg-font);
+    color: var(--fg-blue);
+}
+
+#chat-section .pf-plate__back .pf-ic {
+    transform: rotate(180deg);
+}
+
+#chat-section .pf-plate__opts {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+}
+
+#chat-section .pf-plate__opt {
+    box-sizing: border-box;
+    height: 44px;
+    padding: 0 12px;
+    background: #fff;
+    cursor: pointer;
+    border: 1px solid var(--fg-line2);
+    border-radius: 12px;
+    font: 600 14px/16px var(--fg-font);
+    color: var(--fg-ink);
+}
+
+#chat-section .pf-plate__opt:hover {
+    border-color: var(--fg-blue);
+}
+
+#chat-section .pf-welcome *,
+#chat-section .pf-plate *,
+#chat-section .pf-foot * {
+    font-feature-settings: "pnum" on, "lnum" on !important;
+}
+
+/* 1) remove the inner box when typing: only the outer blue ring stays */
+#chat-section .pf-foot .chat-input-form input#chat-input,
+#chat-section .pf-foot .chat-input-form input#chat-input:focus,
+#chat-section .pf-foot .chat-input-form input#chat-input:focus-visible,
+#chat-section .pf-foot .chat-input-form input#chat-input.input-highlight,
+#chat-section .pf-foot .pf-box.input-wrapper:focus-within,
+#chat-section .pf-foot .pf-box.input-wrapper.input-highlight {
+    outline: none !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    background: transparent !important;
+    animation: none !important;
+}
+
+/* 2) card text on one line: "Like LFX25961SB or EBR60070706" */
+#chat-section .pf-w-card strong,
+#chat-section .pf-w-card small {
+    white-space: nowrap !important;
+    letter-spacing: -0.01em;
+}
+
+#chat-section .pf-bar .pf-clear-btn {
+    display: none !important;
+}
+
+/* =========================================================================
+   FIGMA · RESULTS VIEW  ("Desktop · After scan · panel 1120")
+   ADDITIVE ONLY — appended after the welcome-drawer block. Nothing above is
+   edited. Every rule is scoped to #chat-section and uses new "pfx-" classes,
+   except a few overrides of the old tab / parts-pane / header-button styles.
+   Needs 5 new icons in static/icons/: label, check, warn, copy, chevd (.png)
+   ========================================================================= */
+
+/* ---- new icon masks (same pattern as the existing .pf-ic--* icons) ---- */
+.pf-ic--label {
+    --ic: url("../icons/label.png");
+}
+
+.pf-ic--check {
+    --ic: url("../icons/check.png");
+}
+
+.pf-ic--warn {
+    --ic: url("../icons/warn.png");
+}
+
+.pf-ic--pencil {
+    --ic: url("../icons/pencil.png");
+}
+
+.pf-ic--copy {
+    --ic: url("../icons/copy.png");
+}
+
+.pf-ic--cart {
+    --ic: url("../icons/cart.png");
+}
+
+/* chevron drawn in CSS: no chevd.png needed */
+.pf-ic--chevd {
+    position: relative;
+    background: none !important;
+    -webkit-mask: none !important;
+    mask: none !important;
+}
+
+.pf-ic--chevd::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 38%;
+    height: 38%;
+    box-sizing: border-box;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translate(-50%, -70%) rotate(45deg);
+}
+
+/* Parts button uses the Figma cart icon instead of the panel icon */
+#chat-section .pf-bar .pf-partsbtn {
+    display: inline-flex;
+    align-items: center;
+}
+
+#chat-section .pf-bar .pf-partsbtn>svg {
+    display: none;
+}
+
+#chat-section .pf-bar .pf-partsbtn::before {
+    content: "";
+    flex: none;
+    width: 16px;
+    height: 16px;
+    background: currentColor;
+    -webkit-mask: url("../icons/cart.png") center / contain no-repeat;
+    mask: url("../icons/cart.png") center / contain no-repeat;
+}
+
+/* ---- header: Parts button (only when there are parts) + New search ---- */
+#chat-section .pf-bar .pf-partsbtn:has(.pf-partsbtn__n[data-zero="1"]) {
+    display: none !important;
+}
+
+#chat-section .pf-bar .pf-partsbtn {
+    height: 36px;
+    width: auto;
+    min-width: 0;
+    padding: 0 12px;
+    gap: 8px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, .35);
+    background: transparent;
+    color: #fff;
+    font: 700 13.5px/16px var(--fg-font);
+}
+
+#chat-section .pf-bar .pf-partsbtn:hover {
+    background: rgba(255, 255, 255, .14);
+}
+
+#chat-section .pf-bar .pf-partsbtn .pf-partsbtn__n {
+    min-width: 25px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: var(--fg-red);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    text-align: center;
+}
+
+#chat-section .pf-bar .pfx-newsearch {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 12.3px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, .35);
+    background: transparent;
+    color: #fff;
+    font: 700 13.5px/16px var(--fg-font);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+#chat-section[data-started="1"] .pf-bar .pfx-newsearch {
+    display: inline-flex;
+}
+
+#chat-section .pf-bar .pfx-newsearch:hover {
+    background: rgba(255, 255, 255, .14);
+}
+
+/* ---- parts pane: 600 / chat 520 as in Figma ---- */
+#chat-section .pf-parts {
+    background: #F6F7F9;
+    border: 0;
+    border-right: 1px solid var(--fg-line);
+}
+
+#chat-section[data-parts="open"] .pf-parts {
+    flex: 0 0 28%;
+    width: 28%;
+    max-width: 28%;
+}
+
+#chat-section .pf-parts__in {
+    min-width: 0;
+    background: #F6F7F9;
+}
+
+#chat-section .pf-parts__in .tab-panel.active {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+#chat-section .pf-parts .products-list,
+#chat-section .pf-parts .pf-grid {
+    display: block !important;
+    padding: 0 !important;
+    gap: 0 !important;
+    grid-template-columns: none !important;
+}
+
+/* ---- white head: appliance + filter tabs ---- */
+#chat-section .pfx-head {
+    flex: none;
+    background: #fff;
+    border-bottom: 1px solid var(--fg-line);
+    font-family: var(--fg-font);
+}
+
+#chat-section .pfx-appliance {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 20px 12px;
+}
+
+#chat-section .pfx-appliance[hidden] {
+    display: none;
+}
+
+#chat-section .pfx-plate {
+    flex: none;
+    width: 52px;
+    height: 52px;
+    border-radius: 10px;
+    background: #F1F3F7;
+    color: #5B616E;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#chat-section .pfx-plate.has-icon {
+    background: #fff;
+    border: 1px solid #E4E7EC;
+}
+
+#chat-section .pfx-plate__img {
+    width: 34px;
+    height: 34px;
+    object-fit: contain;
+    display: block;
+}
+
+#chat-section .pfx-appliance__txt {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+#chat-section .pfx-appliance__top {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+}
+
+#chat-section .pfx-appliance__title {
+    font: 700 16px/19px var(--fg-font);
+    color: var(--fg-ink);
+}
+
+#chat-section .pfx-src {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: #EEF3FC;
+    color: var(--fg-blue);
+    font: 700 12px/14px var(--fg-font);
+    white-space: nowrap;
+}
+
+#chat-section .pfx-src .pf-ic {
+    color: #0046BE;
+}
+
+#chat-section .pfx-appliance__problem {
+    font: 400 13px/15px var(--fg-font);
+    color: var(--fg-mute);
+}
+
+#chat-section .pfx-change {
+    flex: none;
+    height: 44px;
+    padding: 0 16px;
+    border: 1px solid var(--fg-line2);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--fg-ink);
+    font: 700 14px/16px var(--fg-font);
+    cursor: pointer;
+}
+
+#chat-section .pfx-change:hover {
+    background: #F6F7F9;
+}
+
+/* filter tabs (reuses #products-tabs, restyled) */
+#chat-section .pfx-head #products-tabs.pf-tabs {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    margin: 0 20px 12px;
+    padding: 4px;
+    height: 48px;
+    box-sizing: border-box;
+    background: #F1F3F7;
+    border: 0;
+    border-radius: 10px;
+    overflow: visible;
+}
+
+#chat-section .pfx-head .pf-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--fg-mute);
+    font: 700 13.5px/16px var(--fg-font);
+    white-space: nowrap;
+}
+
+#chat-section .pfx-head .pf-tab .pf-tab__ic,
+#chat-section .pfx-head .pf-tab .pf-tab__s {
+    display: none !important;
+}
+
+#chat-section .pfx-head .pf-tab .pf-tab__l {
+    display: inline !important;
+}
+
+#chat-section .pfx-head .pf-tab.active,
+#chat-section .pfx-head .pf-tab[aria-selected="true"] {
+    background: #fff;
+    color: var(--fg-blue);
+    box-shadow: none;
+}
+
+#chat-section .pfx-head .pf-tab .pf-badge {
+    min-width: 18px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: #E2E6EE;
+    color: var(--fg-mute);
+    font: 700 11.5px/20px var(--fg-font);
+    text-align: center;
+}
+
+#chat-section .pfx-head .pf-tab.active .pf-badge,
+#chat-section .pfx-head .pf-tab[aria-selected="true"] .pf-badge {
+    background: var(--fg-blue);
+    color: #fff;
+}
+
+@media (min-width: 901px) {
+    #chat-section .pfx-head .pf-tabs-arrow {
+        display: none;
+    }
+}
+
+/* ---- results body ---- */
+#chat-section .pfx-view {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 20px 20px;
+    font-family: var(--fg-font);
+}
+
+#chat-section .pfx-empty {
+    padding: 28px 20px;
+    text-align: center;
+    font: 500 13.5px/150% var(--fg-font);
+    color: var(--fg-sub);
+}
+
+#chat-section .pfx-flat-title {
+    font: 800 11px/13px var(--fg-font);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--fg-sub);
+}
+
+/* cause: open = plain header + parts, closed = white accordion card */
+#chat-section .pfx-cause__open {
+    display: none;
+    flex-direction: column;
+    gap: 12px;
+}
+
+#chat-section .pfx-cause[data-open="1"] .pfx-cause__open {
+    display: flex;
+}
+
+#chat-section .pfx-cause[data-open="1"] .pfx-cause__closed {
+    display: none;
+}
+
+#chat-section .pfx-cause__row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    /* same gap as the closed card */
+    padding: 0;
+    /* 16px padding + 1px border of the closed card */
+    min-height: 28px;
+}
+
+#chat-section .pfx-rank {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 14px;
+    background: #EEF3FC;
+    color: var(--fg-blue);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font: 800 13px/15px var(--fg-font);
+}
+
+#chat-section .pfx-cause__name {
+    font: 700 16px/19px var(--fg-font);
+    color: var(--fg-ink);
+}
+
+#chat-section .pfx-likely {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: #FFF1CC;
+    color: #6B4600;
+    font: 700 12px/14px var(--fg-font);
+    white-space: nowrap;
+}
+
+#chat-section .pfx-grow {
+    flex: 1;
+}
+
+/* presentation only — intentionally NOT clickable (same as before) */
+#chat-section .pfx-how {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font: 700 13px/15px var(--fg-font);
+    color: var(--fg-blue);
+    cursor: default;
+    user-select: none;
+    white-space: nowrap;
+}
+
+#chat-section .pfx-how .pf-ic {
+    width: 12px;
+    height: 12px;
+}
+
+#chat-section .pfx-cause__desc {
+    margin: 0;
+    font: 400 13.5px/150% var(--fg-font);
+    color: #474B55;
+}
+
+#chat-section .pfx-cause__closed {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 99.822%;
+    box-sizing: border-box;
+    padding: 14px 16px;
+    border: 1px solid var(--fg-line);
+    border-radius: 14px;
+    background: #fff;
+    text-align: left;
+    cursor: pointer;
+    font-family: var(--fg-font);
+}
+
+#chat-section .pfx-cause__closed:hover {
+    border-color: var(--fg-line2);
+}
+
+#chat-section .pfx-cause__col {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+#chat-section .pfx-cause__closed .pfx-cause__name {
+    font-size: 15px;
+    line-height: 18px;
+}
+
+#chat-section .pfx-cause__sub {
+    font: 400 13px/15px var(--fg-font);
+    color: var(--fg-mute);
+    text-overflow: ellipsis;
+    -webkit-line-clamp: 1;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+}
+
+#chat-section .pfx-cause__closed .pf-ic {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    color: #5B616E;
+}
+
+/* ---- part cards ---- */
+#chat-section .pfx-parts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    align-items: stretch;
+}
+
+@container (max-width: 520px) {
+    #chat-section .pfx-parts {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+#chat-section .pfx-card {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    background: #fff;
+    border: 1px solid #fff;
+    border-radius: 14px;
+    font-family: var(--fg-font);
+    min-width: 0;
+    transition: border-color .2s ease;
+}
+
+#chat-section .pfx-card:hover {
+    border-color: #1360C5;
+}
+
+#chat-section .pfx-card[data-state="fits"] {
+    border: 1px solid #fff;
+    padding: 14px;
+    cursor: pointer;
+}
+
+#chat-section .pfx-badge {
+    align-self: flex-start;
+    max-width: 100%;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 999px;
+    font: 700 12px/14px var(--fg-font);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#chat-section .pfx-badge .pf-ic {
+    width: 12px;
+    height: 12px;
+}
+
+#chat-section .pfx-badge--fits {
+    background: var(--fg-blue);
+    color: #fff;
+}
+
+#chat-section .pfx-badge--ai,
+#chat-section .pfx-badge--maybe {
+    background: #FFF8E6;
+    border: 1px solid #E8B44A;
+    color: #6B4600;
+}
+
+#chat-section .pfx-badge--nofit {
+    background: #FDECEA;
+    border: 1px solid #F0B8B0;
+    color: #9A1B00;
+}
+
+#chat-section .pfx-photo {
+    height: 84px;
+    border-radius: 10px;
+    background: #F1F3F7;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    font: 500 12px/14px var(--fg-font);
+    color: #5B616E;
+}
+
+#chat-section .pfx-photo img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+#chat-section .pfx-name {
+    margin: 0;
+    min-height: 39px;
+    font: 700 15px/130% var(--fg-font);
+    font-feature-settings: 'pnum' on, 'lnum' on;
+    color: var(--fg-ink);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+#chat-section .pfx-pn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#chat-section .pfx-pn__t {
+    flex: 1;
+    min-width: 0;
+    font: 500 12.5px/15px var(--fg-font);
+    color: #5B616E;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#chat-section .pfx-copy {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid var(--fg-line);
+    border-radius: 8px;
+    background: #fff;
+    color: #474B55;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+#chat-section .pfx-copy:hover {
+    background: #F6F7F9;
+}
+
+#chat-section .pfx-copy.is-ok {
+    border-color: var(--fg-blue);
+    color: var(--fg-blue);
+}
+
+#chat-section .pfx-note {
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: #FFF8E6;
+    color: #6B4600;
+    font: 500 12.5px/140% var(--fg-font);
+}
+
+#chat-section .pfx-note--info {
+    background: #F1F3F7;
+    color: #474B55;
+}
+
+#chat-section .pfx-note--nofit {
+    background: #FDECEA;
+    color: #9A1B00;
+}
+
+#chat-section .pfx-bottom {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+#chat-section .pfx-price {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 22px;
+}
+
+#chat-section .pfx-price__v {
+    font: 800 19px/22px var(--fg-font);
+    color: var(--fg-ink);
+}
+
+#chat-section .pfx-stock {
+    font: 600 12.5px/15px var(--fg-font);
+    color: #049C2E;
+    text-align: right;
+    text-transform: capitalize;
+}
+
+#chat-section .pfx-stock--low {
+    color: #8A4B00;
+}
+
+#chat-section .pfx-btn {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 16px;
+    border-radius: 10px;
+    border: 1px solid var(--fg-line2);
+    background: #fff;
+    color: var(--fg-ink);
+    font: 700 14px/16px var(--fg-font);
+    text-decoration: none;
+    cursor: pointer;
+    width: 100%;
+}
+
+#chat-section .pfx-btn:hover {
+    background: #F6F7F9;
+}
+
+#chat-section .pfx-btn--buy {
+    background: var(--fg-red);
+    border-color: var(--fg-red);
+    color: #fff;
+}
+
+#chat-section .pfx-btn--buy:hover {
+    background: #B01800;
+}
+
+#chat-section .pfx-btn[disabled] {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+/* ---- "What I know · tap to edit" chips (Figma entity chips) ---- */
+#chat-section #entity-panel.pf-detected {
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+    padding: 10px 20px !important;
+    background: #fff !important;
+    border-top: 1px solid var(--fg-line) !important;
+}
+
+#chat-section #entity-panel::before {
+    content: "WHAT I KNOW \00B7  TAP TO EDIT";
+    font: 800 11px/13px var(--fg-font);
+    letter-spacing: .08em;
+    color: #5B616E;
+}
+
+#chat-section #entity-panel .pf-detected__ic {
+    display: none !important;
+}
+
+#chat-section #entity-panel .entity-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+#chat-section #entity-panel .entity-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    box-sizing: border-box;
+    padding: 0 8px 0 10px;
+    background: #F4F7FD;
+    border: 1px solid #C9D7F2;
+    border-radius: 8px;
+}
+
+#chat-section #entity-panel .entity-chip-key {
+    font: 800 10.5px/12px var(--fg-font);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--fg-blue);
+}
+
+#chat-section #entity-panel .entity-chip-val {
+    font: 600 13px/15px var(--fg-font);
+    color: var(--fg-ink);
+}
+
+#chat-section #entity-panel .entity-edit-btn {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    color: var(--fg-blue);
+}
+
+#chat-section #entity-panel .entity-chip--static {
+    padding-right: 10px;
+}
+
+/* ---- "Ask us to confirm the fit" mini popup ---- */
+.pfx-modal {
+    position: absolute;
+    inset: 0;
+    z-index: 1100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(18, 24, 38, .55);
+    border-radius: inherit;
+    font-family: "Raleway", "Mulish", ui-sans-serif, system-ui, sans-serif;
+}
+
+.pfx-modal[hidden] {
+    display: none;
+}
+
+.pfx-modal__card {
+    box-sizing: border-box;
+    width: 400px;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 20px;
+    background: #fff;
+    border-radius: 14px;
+    box-shadow: 0 20px 50px rgba(18, 24, 38, .3);
+    color: #121826;
+}
+
+.pfx-modal__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.pfx-modal__head h3 {
+    margin: 0;
+    font: 700 17px/20px "Raleway", sans-serif;
+}
+
+.pfx-modal__x {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #474B55;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.pfx-modal__x:hover {
+    background: #F1F3F7;
+}
+
+.pfx-kv {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 10px 12px;
+    background: #F4F7FD;
+    border: 1px solid #C9D7F2;
+    border-radius: 8px;
+}
+
+.pfx-kvs {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.pfx-kv span {
+    font: 800 10.5px/12px "Raleway", sans-serif;
+    letter-spacing: .08em;
+    color: #1360C5;
+}
+
+.pfx-kv strong {
+    font: 600 14px/17px "Raleway", sans-serif;
+    word-break: break-word;
+}
+
+.pfx-kv input {
+    box-sizing: border-box;
+    height: 38px;
+    padding: 0 10px;
+    border: 1px solid #C5CEDC;
+    border-radius: 8px;
+    font: 500 14px/16px "Raleway", sans-serif;
+    text-transform: uppercase;
+}
+
+.pfx-kv input:focus {
+    outline: 2px solid #1360C5;
+    outline-offset: 0;
+}
+
+.pfx-status {
+    min-height: 20px;
+    font: 500 13.5px/150% "Raleway", sans-serif;
+    color: #474B55;
+}
+
+.pfx-status--load {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.pfx-spin {
+    width: 18px;
+    height: 18px;
+    border: 2px solid #C9D7F2;
+    border-top-color: #1360C5;
+    border-radius: 50%;
+    animation: pfxSpin .8s linear infinite;
+}
+
+@keyframes pfxSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.pfx-result {
+    padding: 10px 12px;
+    border-radius: 8px;
+    font: 600 13.5px/150% "Raleway", sans-serif;
+}
+
+.pfx-result--yes {
+    background: #E8F6EC;
+    color: #036B20;
+}
+
+.pfx-result--maybe {
+    background: #FFF8E6;
+    color: #6B4600;
+}
+
+.pfx-result--no {
+    background: #FDECEA;
+    color: #9A1B00;
+}
+
+.pfx-modal__foot {
+    display: flex;
+    gap: 8px;
+}
+
+.pfx-modal__foot .pfx-btn {
+    flex: 1;
+}
+
+.pfx-modal__foot .pfx-btn--primary {
+    background: #1360C5;
+    border-color: #1360C5;
+    color: #fff;
+}
+
+.pfx-modal__foot .pfx-btn--primary:hover {
+    background: #0F4FA3;
+}
+
+/* "Session reset" toast */
+.pfx-toast {
+    position: absolute;
+    top: 72px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1200;
+    padding: 10px 16px;
+    border-radius: 10px;
+    background: #1360C5;
+    /* was #121826 */
+    color: #fff;
+    font: 700 13.5px/16px "Raleway", "Mulish", ui-sans-serif, system-ui, sans-serif;
+    box-shadow: 0 8px 24px rgba(19, 96, 197, .30);
+    /* was rgba(18, 24, 38, .25) */
+    animation: pfxToastIn .2s ease;
+    pointer-events: none;
+}
+
+.pfx-toast.is-out {
+    opacity: 0;
+    transition: opacity .25s ease;
+    /* was .4s */
+}
+
+@keyframes pfxToastIn {
+    from {
+        opacity: 0;
+        transform: translate(-50%, -6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translate(-50%, 0);
+    }
+}
+
+/* Header controls: show only the appropriate reset action */
+#chat-section[data-started="0"] #new-search-btn {
+    display: none !important;
+}
+
+#chat-section[data-started="1"] #reset-btn {
+    display: none !important;
+}
+
+/* Product cards: white border by default, blue on hover for all states */
+#chat-section .pfx-card,
+#chat-section .pfx-card[data-state="fits"] {
+    border: 1px solid #E2E6EE !important;
+    padding: 15px !important;
+    transition: border-color .2s ease;
+}
+
+#chat-section .pfx-card:hover,
+#chat-section .pfx-card[data-state="fits"]:hover {
+    border-color: #1360C5 !important;
+}
+
+/* Part number row: 30px, no extra margin */
+#chat-section .pfx-pn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    height: 30px;
+    margin: 0;
+    box-sizing: border-box;
+}
+
+#chat-section .pfx-pn__t {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+#chat-section .pfx-pn .pfx-copy {
+    flex: none;
+}
+
+/* Fix header action spacing and prevent button overlap */
+#chat-section .pf-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+#chat-section .pf-bar__id {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+#chat-section .pf-bar__act {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex: 0 0 auto;
+    min-width: max-content;
+    margin-left: auto;
+}
+
+#chat-section .pf-bar__act>button {
+    position: relative;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+#chat-section #toggle-products {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    flex-shrink: 0;
+}
+
+#chat-section #header-products-count {
+    flex-shrink: 0;
+}
+
+#chat-section #new-search-btn {
+    flex-shrink: 0;
+    margin-left: 0;
+}
+
+#chat-section #closePopupBtn {
+    flex-shrink: 0;
+}
+
+/* Final popup dimensions */
+.pf[data-mode="popup"][data-parts="closed"] .pf-panel {
+    width: 38.89% !important;
+    height: 876px !important;
+}
+
+.pf[data-mode="popup"][data-parts="open"] .pf-panel {
+    width: min(1120px, calc(100vw - 44px)) !important;
+    height: min(876px, calc(100vh - 44px)) !important;
+}
+
+span.pf-stream-text p {
+    color: #121826 !important;
+}
+
+@media only screen and (min-width:768px) and (max-width:1024px) {
+    .pf[data-mode="popup"][data-parts="closed"] .pf-panel {
+        left: unset;
+        right: 22px;
+        width: 54% !important;
+    }
+
+    .pf[data-mode="popup"][data-parts="open"] .pf-panel {
+        width: 68% !important;
+        left: unset;
+        right: 22px;
+        /* height: auto !important; */
+    }
+
+    span.pf-partsbtn__label {
+        display: none;
+    }
+
+    #chat-section .message-bubble.pf-bubble p {
+        font-size: 12px;
+    }
+
+    #chat-section .assistant-chat.pf-scroll {
+        padding: 15px !important;
+    }
+
+    #chat-section .pfx-preview__cta-btns {
+        flex-wrap: wrap;
+    }
+
+
+    button#new-search-btn span {
+        display: none;
+    }
+}
+
+@media (max-width: 900px) {
+    .pf[data-mode="popup"] .pf-panel {
+        width: 100% !important;
+        height: 100dvh !important;
+    }
+}
+
+/* Lining numbers on the results cards (Figma: pnum + lnum) */
+#chat-section .pfx-pn__t,
+#chat-section .pfx-badge,
+#chat-section .pfx-price__v,
+#chat-section .pfx-note {
+    font-feature-settings: "pnum" on, "lnum" on !important;
+}
+
+/* ===== Part number row — exact Figma values ===== */
+
+/* Row: flex, centered, gap 8px, height 30px, full card width */
+#chat-section .pfx-pn {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    align-self: stretch;
+    flex: none;
+    gap: 8px;
+    width: 100%;
+    height: 30px;
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+/* "Part # 5249DD1001D": Raleway 500, 12.5px / 15px, #5B616E, lining numerals */
+#chat-section .pfx-pn__t {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 15px;
+    font-family: 'Raleway', var(--fg-font);
+    font-style: normal;
+    font-weight: 500;
+    font-size: 12.5px;
+    line-height: 15px;
+    color: #5B616E;
+    font-feature-settings: 'pnum' on, 'lnum' on !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Copy button: 30x30, 1px #E2E6EE border, radius 8px */
+#chat-section .pfx-pn .pfx-copy {
+    flex: none;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid #E2E6EE;
+    border-radius: 8px;
+    background: #fff;
+    color: #474B55;
+}
+
+/* Copy icon: 14x14, #474B55 */
+#chat-section .pfx-pn .pfx-copy svg,
+#chat-section .pfx-pn .pfx-copy .pf-ic {
+    --s: 14px;
+    width: 14px;
+    height: 14px;
+    color: #474B55;
+}
+
+#chat-section .pfx-src span {
+    font-weight: 700;
+    font-size: 12px;
+}
+
+/* ===== Parts list button — exact Figma values ===== */
+#chat-section .pf-bar .pf-partsbtn {
+    box-sizing: border-box !important;
+    display: inline-flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    flex: none !important;
+    gap: 8px !important;
+    width: auto !important;
+    min-width: 0 !important;
+    height: 36px !important;
+    padding: 0 12px !important;
+    border: 1px solid rgba(255, 255, 255, 0.5) !important;
+    border-radius: 10px !important;
+    background: transparent !important;
+    color: #fff !important;
+    font: 700 13.5px/16px var(--fg-font) !important;
+    white-space: nowrap;
+}
+
+/* ===== Appliance header + filter tabs: exact Figma values ===== */
+#chat-section .pfx-head {
+    flex: none;
+    background: #fff;
+    border-bottom: 1px solid #E2E6EE;
+}
+
+#chat-section .pfx-appliance {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 20px 12px;
+    box-sizing: border-box;
+}
+
+#chat-section .pfx-plate {
+    flex: none;
+    width: 52px;
+    height: 52px;
+    border-radius: 10px;
+    background: #F1F3F7;
+    color: #5B616E;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#chat-section .pfx-plate .pf-ic,
+#chat-section .pfx-plate svg {
+    width: 22px;
+    height: 22px;
+}
+
+#chat-section .pfx-appliance__txt {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+#chat-section .pfx-appliance__top {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+}
+
+#chat-section .pfx-appliance__title {
+    font: 700 16px/19px var(--fg-font);
+    font-feature-settings: 'pnum' on, 'lnum' on;
+    color: #121826;
+}
+
+#chat-section .pfx-src {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: #EEF3FC;
+    color: #1360C5;
+    font: 700 12px/14px var(--fg-font);
+    white-space: nowrap;
+}
+
+#chat-section .pfx-src .pf-ic {
+    width: 12px;
+    height: 12px;
+    color: #0046BE;
+}
+
+#chat-section .pfx-appliance__problem {
+    font: 400 13px/15px var(--fg-font);
+    font-feature-settings: 'pnum' on, 'lnum' on;
+    color: #474B55;
+}
+
+#chat-section .pfx-change {
+    flex: none;
+    box-sizing: border-box;
+    height: 44px;
+    padding: 0 16px;
+    background: #fff;
+    border: 1px solid #C5CEDC;
+    border-radius: 10px;
+    color: #121826;
+    font: 700 14px/16px var(--fg-font);
+}
+
+#chat-section .pfx-head #products-tabs.pf-tabs {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    margin: 0 20px 12px;
+    padding: 4px;
+    height: 48px;
+    box-sizing: border-box;
+    background: #F1F3F7;
+    border: 0;
+    border-radius: 10px;
+}
+
+#chat-section .pfx-head .pf-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 40px;
+    padding: 0;
+    gap: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+    box-shadow: none;
+    color: #474B55;
+    font: 700 13.5px/16px var(--fg-font);
+}
+
+#chat-section .pfx-head .pf-tab.active,
+#chat-section .pfx-head .pf-tab[aria-selected="true"] {
+    background: #fff;
+    color: #1360C5;
+}
+
+#chat-section .pfx-head .pf-tab .pf-badge {
+    min-width: 18px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: #E2E6EE;
+    color: #474B55;
+    font: 700 11.5px/20px var(--fg-font);
+    text-align: center;
+}
+
+#chat-section .pfx-head .pf-tab.active .pf-badge,
+#chat-section .pfx-head .pf-tab[aria-selected="true"] .pf-badge {
+    background: #1360C5;
+    color: #fff;
+}
+
+/* =========================================================================
+   FIGMA · CHAT SECTION  (Conversation · User · Assistant · Follow-ups · What I Know)
+   All rules scoped to #chat-section. Appended last so they win cleanly.
+   ========================================================================= */
+
+/* ---- Conversation scroll area ---- */
+#chat-section .assistant-chat.pf-scroll {
+    padding: 24px 19px !important;
+    gap: 14px !important;
+    overflow: auto !important;
+}
+
+/* ---- User row ---- */
+#chat-section .pf-msg--user {
+    justify-content: flex-end !important;
+    align-items: flex-start !important;
+    gap: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-left: 0 !important;
+}
+
+/* User column: the 85% cap lives HERE, not on the bubble */
+#chat-section .pf-msg--user .pf-col {
+    flex: 0 1 auto !important;
+    min-width: 0 !important;
+    max-width: 85% !important;
+    align-items: flex-end !important;
+}
+
+/* User bubble: Figma #1360C5, radius 16 16 4 16, Raleway 500 14.5px */
+#chat-section .pf-msg--user .pf-bubble {
+    background: #1360C5 !important;
+    color: #fff !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    border-radius: 16px 16px 4px 16px !important;
+    padding: 10px 14px !important;
+    font-family: 'Raleway', var(--fg-font) !important;
+    font-weight: 500 !important;
+    font-size: 14.5px !important;
+    line-height: 17px !important;
+    font-feature-settings: 'pnum' on, 'lnum' on !important;
+    width: fit-content !important;
+    max-width: 100% !important;
+    white-space: normal !important;
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
+}
+
+#chat-section .message-bubble.pf-bubble p {
+    font-size: 14.5px;
+    font-weight: 400;
+}
+#chat-section .pf-msg--user .message-bubble.pf-bubble p {
+    color: #fff;
+}
+#chat-section .pf-msg--ai .message-bubble.pf-bubble p {
+    color: #121826;
+}
+
+/* ---- AI message row ---- */
+#chat-section .pf-msg--ai {
+    align-items: flex-start !important;
+    gap: 10px !important;
+}
+
+/* Bot avatar: 28×28, #CA1C00, 8px radius */
+#chat-section .pf-msg--ai .pf-av {
+    width: 28px !important;
+    height: 28px !important;
+    border-radius: 8px !important;
+    background: #CA1C00 !important;
+    color: #fff !important;
+    flex: none !important;
+    margin-top: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+/* AI bubble: plain text, no card, no border, no shadow */
+#chat-section .pf-msg--ai .pf-bubble {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    font-family: 'Raleway', var(--fg-font) !important;
+    font-weight: 400 !important;
+    font-size: 14.5px !important;
+    line-height: 155% !important;
+    color: #121826 !important;
+    font-feature-settings: 'pnum' on, 'lnum' on;
+}
+
+/* AI col: gap 10px */
+#chat-section .pf-msg--ai .pf-col {
+    gap: 10px !important;
+}
+
+
+/* ---- Ranked summary card (inline in AI message) ---- */
+#chat-section .pf-ranked-summary {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    width: 100%;
+    background: #FFFFFF;
+    border: 1px solid #E2E6EE;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+#chat-section .pf-ranked-summary__row {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 10px 12px;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+}
+
+#chat-section .pf-ranked-summary__row+.pf-ranked-summary__row {
+    border-top: 1px solid #E2E6EE;
+}
+
+#chat-section .pf-rank-circle {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    background: #EEF3FC;
+    border-radius: 14px;
+    font-family: 'Raleway', var(--fg-font);
+    font-weight: 800;
+    font-size: 13px;
+    line-height: 15px;
+    color: #1360C5;
+}
+
+#chat-section .pf-ranked-summary__name {
+    flex: 1;
+    font-family: 'Raleway', var(--fg-font);
+    font-weight: 700;
+    font-size: 14px;
+    line-height: 16px;
+    color: #121826;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#chat-section .pf-ranked-summary__fit {
+    flex: none;
+    font-family: 'Raleway', var(--fg-font);
+    font-weight: 700;
+    font-size: 12.5px;
+    line-height: 15px;
+    color: #1360C5;
+    white-space: nowrap;
+}
+
+#chat-section .pf-ranked-summary__ai {
+    flex: none;
+    font-family: 'Raleway', var(--fg-font);
+    font-weight: 400;
+    font-size: 12.5px;
+    line-height: 15px;
+    color: #5B616E;
+    white-space: nowrap;
+}
+
+/* ---- Follow-up / suggestion chips (standalone row after AI message) ---- */
+/* Any chat-suggestions-inline that lives directly in the messages-area
+   (not nested inside a .qcard question block) gets the Figma indent + pill style */
+#chat-section .pf-followups,
+#chat-section .messages-area>.pf-followups {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: flex-start !important;
+    align-content: flex-start !important;
+    padding: 0 0 0 38px !important;
+    /* avatar 28 + gap 10 */
+    gap: 8px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+}
+
+/* Override the red-toned qcard suggestion styles inside #chat-section follow-ups */
+#chat-section .pf-followups .chat-suggestion-btn,
+#chat-section .pf-followups .pf-chip {
+    box-sizing: border-box !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    padding: 0 14px !important;
+    height: 40px !important;
+    background: #FFFFFF !important;
+    border: 1px solid #C5CEDC !important;
+    border-radius: 999px !important;
+    font-family: 'Raleway', var(--fg-font) !important;
+    font-weight: 600 !important;
+    font-size: 13.5px !important;
+    line-height: 16px !important;
+    color: #121826 !important;
+    cursor: pointer !important;
+    white-space: nowrap !important;
+    transition: border-color .13s ease, color .13s ease !important;
+    transform: none !important;
+    box-shadow: none !important;
+}
+
+#chat-section .pf-followups .chat-suggestion-btn:hover,
+#chat-section .pf-followups .pf-chip:hover {
+    border-color: #1360C5 !important;
+    color: #1360C5 !important;
+    background: #F1F6FE !important;
+    transform: none !important;
+    box-shadow: none !important;
+}
+
+#chat-section .pf-followups .chat-suggestion-btn:disabled,
+#chat-section .pf-followups .pf-chip:disabled {
+    opacity: .55 !important;
+    cursor: default !important;
+    pointer-events: none !important;
+}
+
+/* Also apply Figma pill style to chat-suggestions-inline inside #chat-section
+   (model-help, qcard follow-up suggestions, and other inline chip rows) */
+#chat-section .chat-suggestions-inline {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    margin-top: 6px !important;
+}
+
+#chat-section .chat-suggestions-inline .chat-suggestion-btn {
+    box-sizing: border-box !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    padding: 0 14px !important;
+    height: 40px !important;
+    background: #FFFFFF !important;
+    border: 1px solid #C5CEDC !important;
+    border-radius: 999px !important;
+    font-family: 'Raleway', var(--fg-font) !important;
+    font-weight: 600 !important;
+    font-size: 13.5px !important;
+    line-height: 16px !important;
+    color: #121826 !important;
+    cursor: pointer !important;
+    white-space: nowrap !important;
+    transition: border-color .13s ease, color .13s ease, background .13s ease !important;
+    transform: none !important;
+    box-shadow: none !important;
+}
+
+#chat-section .chat-suggestions-inline .chat-suggestion-btn:hover {
+    border-color: #1360C5 !important;
+    color: #1360C5 !important;
+    background: #F1F6FE !important;
+    transform: none !important;
+    box-shadow: none !important;
+}
+
+#chat-section .chat-suggestions-inline .chat-suggestion-btn.selected-option {
+    background: #1360C5 !important;
+    border-color: #1360C5 !important;
+    color: #fff !important;
+    box-shadow: none !important;
+}
+
+#chat-section .chat-suggestions-inline .chat-suggestion-btn:disabled,
+#chat-section .chat-suggestions-inline .chat-suggestion-btn.disabled-option {
+    opacity: .55 !important;
+    cursor: default !important;
+    pointer-events: none !important;
+    transform: none !important;
+}
+
+/* ===== Header: Figma values ===== */
+#chat-section .pf-bar {
+    background: #1360C5 !important;
+    height: 60px;
+    padding: 0 12px 0 20px;
+    gap: 12px;
+}
+
+/* wrapper must not draw its own box; the 34px red logo is .brand-icon */
+#chat-section .pf-bar .pf-bar__mark {
+    width: auto !important;
+    height: auto !important;
+    background: transparent !important;
+    border-radius: 0 !important;
+    display: flex;
+    flex: none;
+}
+
+#chat-section .pf-bar .brand-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: #CA1C00;
+    flex: none;
+}
+
+/* close icon: pure white */
+#chat-section .pf-bar .pf-bico {
+    color: #fff !important;
+}
+
+/* New search: same border as Parts list */
+#chat-section .pf-bar .pfx-newsearch {
+    box-sizing: border-box;
+    border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+/* count: 20x20 circle, grows only for 2+ digits */
+#chat-section .pf-bar .pf-partsbtn .pf-partsbtn__n {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    box-sizing: border-box;
+    border-radius: 10px;
+    font-feature-settings: 'pnum' on, 'lnum' on;
+}
+
+/* After the first message: never taller than the window (welcome keeps its fixed 876px) */
+.pf[data-mode="popup"][data-started="1"][data-parts="closed"] .pf-panel {
+    height: min(876px, calc(100vh - 44px)) !important;
+}
+
+/* Lining numerals everywhere in the chat; !important so `font:` shorthands can't reset it */
+#chat-section,
+#chat-section * {
+    font-feature-settings: 'pnum' on, 'lnum' on !important;
+}
+
+/* ===== Header: Figma (closed 560 / open 1120) ===== */
+#chat-section .pf-bar {
+    background: #1360C5 !important;
+    height: 60px;
+    padding: 0 12px 0 20px;
+    gap: 12px;
+}
+
+/* logo: the wrapper draws nothing, the 34px red square is .brand-icon */
+#chat-section .pf-bar .pf-bar__mark {
+    width: auto !important;
+    height: auto !important;
+    background: transparent !important;
+    border-radius: 0 !important;
+    display: flex;
+    flex: none;
+}
+
+#chat-section .pf-bar .brand-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: #CA1C00;
+    flex: none;
+}
+
+/* icon buttons (refresh, close): pure white */
+#chat-section .pf-bar .pf-bico {
+    color: #fff !important;
+}
+
+/* text buttons: same 50% white border */
+#chat-section .pf-bar .pfx-newsearch {
+    box-sizing: border-box;
+    border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+/* count: 20x20 circle, grows only for 2+ digits */
+#chat-section .pf-bar .pf-partsbtn .pf-partsbtn__n {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    box-sizing: border-box;
+    border-radius: 10px;
+    font-feature-settings: 'pnum' on, 'lnum' on;
+}
+
+/* no red cap or outline on the panel, in any state */
+.pf[data-mode="popup"] .pf-panel {
+    border: 0 !important;
+}
+
+/* CLOSED panel (560): refresh icon + close */
+#chat-section[data-parts="closed"] .pf-bar .pfx-newsearch {
+    display: none !important;
+}
+
+#chat-section[data-parts="closed"] .pf-bar #reset-btn {
+    display: flex !important;
+}
+
+/* OPEN panel (1120): Parts list + New search + close, no refresh icon */
+#chat-section[data-parts="open"] .pf-bar .pfx-newsearch {
+    display: inline-flex !important;
+}
+
+#chat-section[data-parts="open"] .pf-bar #reset-btn {
+    display: none !important;
+}
+
+/* =========================================================================
+   PREVIEW CAUSES (left panel, before model number is known)
+   ========================================================================= */
+#chat-section .pfx-preview {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 25px;
+    gap: 16px;
+}
+
+#chat-section .pfx-preview__label {
+    font-family: 'Raleway', var(--fg-font);
+    font-weight: 800;
+    font-size: 11.5px;
+    line-height: 14px;
+    letter-spacing: 0.08em;
+    color: #5B616E;
+}
+
+#chat-section .pfx-preview__sub {
+    font-family: 'Raleway', var(--fg-font);
+    font-weight: 400;
+    font-size: 14px;
+    line-height: 150%;
+    color: #474B55;
+    margin-top: -10px;
+}
+
+/* Rank card */
+#chat-section .pfx-preview__card {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 14px 16px;
+    gap: 12px;
+    width: 100%;
+    background: #FFFFFF;
+    border: 1px solid #E2E6EE;
+    border-radius: 14px;
+}
+
+#chat-section .pfx-preview__rank {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    background: #EEF3FC;
+    border-radius: 14px;
+    font-family: 'Raleway', var(--fg-font);
+    font-weight: 800;
+    font-size: 13px;
+    line-height: 15px;
+    color: #1360C5;
+}
+
+#chat-section .pfx-preview__info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+}
+
+#chat-section .pfx-preview__name {
+    font-family: 'Raleway', var(--fg-font);
+    font-weight: 700;
+    font-size: 15px;
+    line-height: 18px;
+    color: #121826;
+}
+
+#chat-section .pfx-preview__desc {
+    font-family: 'Raleway', var(--fg-font);
+    font-weight: 400;
+    font-size: 13px;
+    line-height: 15px;
+    color: #474B55;
+}
+
+/* Dashed CTA card */
+#chat-section .pfx-preview__cta {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 18px;
+    gap: 12px;
+    width: 99.7%;
+    background: #FFFFFF;
+    border: 2px dashed #C9D7F2;
+    border-radius: 14px;
+}
+
+#chat-section .pfx-preview__cta-title {
+    font-family: 'Raleway', var(--fg-font);
+    font-weight: 700;
+    font-size: 15px;
+    line-height: 18px;
+    color: #121826;
+}
+
+#chat-section .pfx-preview__cta-sub {
+    font-family: 'Raleway', var(--fg-font);
+    font-weight: 400;
+    font-size: 13.5px;
+    line-height: 150%;
+    color: #474B55;
+}
+
+#chat-section .pfx-preview__cta-btns {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+#chat-section .pfx-preview__btn {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 16.5px;
+    height: 44px;
+    border-radius: 10px;
+    border: none;
+    cursor: pointer;
+    font-family: 'Raleway', var(--fg-font);
+    font-weight: 700;
+    font-size: 14px;
+    line-height: 16px;
+    white-space: nowrap;
+    transition: opacity .15s ease;
+}
+
+#chat-section .pfx-preview__btn:hover {
+    opacity: 0.85;
+}
+
+#chat-section .pfx-preview__btn--primary {
+    background: #1360C5;
+    color: #FFFFFF;
+}
+
+#chat-section .pfx-preview__btn--secondary {
+    background: #FFFFFF;
+    border: 1px solid #C5CEDC;
+    color: #121826;
+    padding: 0 16px;
+}
+
+/* =========================================================================
+   MODEL QUESTION CARD (Figma: Scan + chips inside qcard)
+   ========================================================================= */
+
+/* The whole card gets a white bg + border, matching Figma */
+#chat-section .qcard--model {
+    background: #FFFFFF !important;
+    border: 1px solid #E2E6EE !important;
+    border-radius: 14px !important;
+    padding: 14px 16px !important;
+}
+
+/* question text: Raleway 400 14.5px/155% */
+#chat-section .qcard--model .qcard-question {
+    font-family: 'Raleway', var(--fg-font) !important;
+    font-weight: 400 !important;
+    font-size: 14.5px !important;
+    line-height: 155% !important;
+    color: #121826 !important;
+}
+
+/* Scan the label: full-width blue button */
+#chat-section .qcard-scan-row {
+    display: flex;
+    width: 100%;
+    margin-top: 4px;
+}
+
+#chat-section .qcard-scan-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 44px;
+    background: #1360C5;
+    border: none;
+    border-radius: 10px;
+    color: #FFFFFF;
+    font-family: 'Raleway', var(--fg-font);
+    font-weight: 700;
+    font-size: 14px;
+    line-height: 16px;
+    cursor: pointer;
+    transition: opacity .15s ease;
+}
+
+#chat-section .qcard-scan-btn:hover {
+    opacity: 0.85;
+}
+
+/* Chip row */
+#chat-section .qcard-chips {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+#chat-section .qcard-chip {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 14px;
+    height: 40px;
+    background: #FFFFFF;
+    border: 1px solid #C5CEDC;
+    border-radius: 999px;
+    font-family: 'Raleway', var(--fg-font);
+    font-weight: 600;
+    font-size: 13.5px;
+    line-height: 16px;
+    color: #121826;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color .13s ease, color .13s ease;
+}
+
+#chat-section .qcard-chip:hover {
+    border-color: #1360C5;
+    color: #1360C5;
+    background: #F1F6FE;
+}
+
+#chat-section .qcard-chip.chosen {
+    background: #1360C5;
+    border-color: #1360C5;
+    color: #fff;
+}
+
+#chat-section .qcard-chip:disabled {
+    opacity: .55;
+    cursor: default;
+    pointer-events: none;
+}
+
+/* hide the default qcard-options inside model cards (we use qcard-chips instead) */
+#chat-section .qcard--model .qcard-options {
+    display: none !important;
+}
+
+#chat-section .qcard-chip.other-active {
+    border-color: #1360C5;
+    color: #1360C5;
+    background: #F1F6FE;
+}
+
+/* likely-causes preview: no appliance header, no tabs (they return with real parts) */
+#products-panel[data-preview] .pfx-head {
+    display: none;
+}
+
+/* Tabs removed (All parts / Fits your model / AI suggestions):
+   everything is listed once under "All parts". Elements stay in the DOM because
+   the JS reads their ids. To bring the tabs back, delete this rule. */
+#products-panel #products-tabs {
+    display: none !important;
+}
+
+/* ---- model / appliance mismatch (Figma: Warning card, Parts paused, warn chip) ---- */
+#chat-section .pf-msg--ai .pf-col:has(.pfx-mm) {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+#chat-section .pfx-mm {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px 11px;
+    width: 100%;
+    background: #FFF8E6;
+    border: 1px solid #E8B44A;
+    border-radius: 14px;
+    font-family: 'Raleway', var(--fg-font);
+}
+
+#chat-section .pfx-mm__head {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    align-self: stretch;
+    color: #6B4600;
+}
+
+#chat-section .pfx-mm__title {
+    font: 800 14px/16px 'Raleway', var(--fg-font);
+    color: #6B4600;
+}
+
+#chat-section .pfx-mm__text {
+    align-self: stretch;
+    font: 400 14.5px/155% 'Raleway', var(--fg-font);
+    font-feature-settings: 'pnum' on, 'lnum' on;
+    color: #121826;
+}
+
+#chat-section .pfx-mm__text strong {
+    font-weight: 700;
+}
+
+#chat-section .pfx-mm__btn {
+    box-sizing: border-box;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    align-self: stretch;
+    gap: 8px;
+    height: 44px;
+    padding: 0 16px;
+    border-radius: 10px;
+    cursor: pointer;
+    font: 700 14px/16px 'Raleway', var(--fg-font);
+}
+
+#chat-section .pfx-mm__btn--primary {
+    background: #1360C5;
+    border: 0;
+    color: #FFFFFF;
+}
+
+#chat-section .pfx-mm__btn--secondary {
+    background: #FFFFFF;
+    border: 1px solid #C5CEDC;
+    color: #121826;
+}
+
+#chat-section .pfx-mm__btn:disabled {
+    opacity: .55;
+    cursor: default;
+}
+
+#chat-section .pfx-mm__link {
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    font: 700 14px/16px 'Raleway', var(--fg-font);
+    color: #1360C5;
+}
+
+/* "What I know" chip · warning state (Figma) */
+#chat-section #entity-panel .entity-chip.entity-chip--warn {
+    box-sizing: border-box;
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 8px 0 10px;
+    background: #FFF8E6;
+    border: 1px solid #E8B44A;
+    border-radius: 8px;
+    flex: none;
+}
+
+#chat-section #entity-panel .entity-chip--warn .entity-chip-key {
+    font: 800 10.5px/12px 'Raleway', var(--fg-font);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: #6B4600;
+}
+
+#chat-section #entity-panel .entity-chip--warn .entity-chip-val {
+    font: 600 13px/15px 'Raleway', var(--fg-font);
+    color: #121826;
+    white-space: nowrap;
+}
+
+#chat-section #entity-panel .entity-chip--warn .entity-edit-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 13px;
+    height: 13px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    color: #6B4600;
+}
+
+/* "Parts paused" banner, left pane */
+#chat-section .pfx-mm-banner {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 10px;
+    align-self: stretch;
+    padding: 12px 14px;
+    background: #FFF8E6;
+    border: 1px solid #E8B44A;
+    border-radius: 12px;
+    font: 400 13.5px/155% 'Raleway', var(--fg-font);
+    color: #121826;
+}
+
+#chat-section .pfx-mm-banner .pf-ic {
+    flex: none;
+    color: #6B4600;
+}
+
+#chat-section .pfx-preview>.pfx-mm-banner {
+    margin: 0;
+}
+
+#chat-section .products-list>.pfx-mm-banner,
+#chat-section .pfx-mm-banner:only-child {
+    margin: 24px 24px 0;
+}
+
+/* welcome state never opens scrolled */
+#chat-section[data-started="0"] #messages-area {
+    scroll-behavior: auto;
+}
+
+/* ===== Mobile header (Figma: 390 x 56) ===== */
+@media (max-width: 767px) {
+    #chat-section .pfx-parts {
+        gap: 14px;
+    }
+
+    .qcard-question {
+        font-size: 14.5px !important;
+    }
+
+    #chat-section .pfx-cause__closed {
+        width: 100% !important;
+    }
+
+    #chat-section #toggle-products {
+        display: none !important;
+    }
+
+    #chat-section .pf-bar {
+        /* height: 56px !important; */
+        padding: 0 6px 0 16px !important;
+        gap: 10px !important;
+    }
+
+    .pf[data-mode="popup"][data-parts="closed"] .pf-panel {
+        width: 100% !important;
+        height: 100% !important;
+        zoom: unset !important;
+    }
+
+    /* logo 32px, wrench 18px */
+    #chat-section .pf-bar .brand-icon {
+        width: 32px;
+        height: 32px;
+    }
+
+    #chat-section .pf-w-intro h2 {
+        font-size: 22px;
+    }
+
+    #chat-section .assistant-chat.pf-scroll {
+        padding: 22px 10px 22px 12px !important;
+        background: #F1F3F7;
+    }
+
+    #chat-section .pf-welcome {
+        gap: 18px !important;
+    }
+
+    #chat-section .pf-w-intro p {
+        font-size: 14.5px;
+    }
+
+    #chat-section .pf-w-scan__t h3 {
+        font-size: 16px;
+    }
+
+    #chat-section .pf-w-scan__ic {
+        width: 47px;
+        height: 47px;
+    }
+
+    #chat-section .pf-w-scan__btns {
+        gap: 8px;
+    }
+
+
+
+    #chat-section .pf-w-scan {
+        padding: 17px;
+    }
+
+    #chat-section .pf-w-link {
+        margin: 1px 0;
+    }
+
+    .pf-w-card small {
+        display: none;
+    }
+
+    #chat-section .pf-w-card strong,
+    #chat-section .pf-w-card small {
+        white-space: break-spaces !important;
+    }
+
+    #chat-section .pf-w-cards {
+        gap: 10px;
+    }
+
+    #chat-section .pf-w-card__ic {
+        width: 40p;
+        height: 40p;
+    }
+
+    #chat-section .pf-w-try {
+        gap: 8px;
+    }
+
+    #chat-section .pf-w-card {
+        min-height: max-content;
+        gap: 11px;
+        padding: 15px;
+    }
+
+    #chat-section .pf-w-chip {
+        height: 40px;
+    }
+
+    #chat-section .pf-foot .scan-btn .scan-btn__label {
+        display: none !important;
+    }
+
+    #chat-section .pf-foot {
+        padding: 11px 20px 10px !important;
+    }
+
+    #chat-section .pf-foot .pf-legal {
+        font-size: 11.5px !important;
+    }
+
+    #chat-section .pf-foot .chat-input-form input#chat-input {
+        padding: 0 !important;
+    }
+
+    #chat-section .pf-foot .scan-btn {
+        height: 42px !important;
+        align-items: center !important;
+        width: auto !important;
+        padding: 0 12px !important;
+    }
+
+    #chat-section .pf-foot .send-btn.pf-send,
+    #chat-section .pf-foot .send-btn.pf-send:not(:disabled) {
+        width: 42px !important;
+        height: 42px !important;
+    }
+
+    #chat-section .pf-foot .chat-input-form {
+        height: 50px !important;
+    }
+
+    #chat-section .pfx-view {
+        padding: 16px 15px;
+    }
+
+
+    #chat-section .pf-bar .brand-icon .pf-ic,
+    #chat-section .pf-bar .brand-icon svg {
+        --s: 18px;
+        width: 18px;
+        height: 18px;
+    }
+
+    /* title only: no subtitle, no status line */
+    #chat-section .pf-bar__sub,
+    #chat-section .pf-bar__id #pf-status {
+        display: none !important;
+    }
+
+    #chat-section .pf-bar__id h2 {
+        font: 700 17px/20px var(--fg-font);
+    }
+
+    /* actions: refresh + close, 44px touch targets */
+    #chat-section .pf-bar__act {
+        gap: 10px;
+    }
+
+    #chat-section .pf-bar .pf-bico {
+        width: 44px;
+        height: 44px;
+    }
+
+    /* always the refresh icon, never the text "New search" */
+    #chat-section[data-parts] .pf-bar .pfx-newsearch {
+        display: none !important;
+    }
+
+    #chat-section[data-parts] .pf-bar #reset-btn {
+        display: flex !important;
+    }
+
+    /* Parts list: compact (cart icon + count), only when there are parts */
+    #chat-section .pf-bar .pf-partsbtn .pf-partsbtn__label {
+        display: none;
+    }
+
+    #chat-section .pf-bar .pf-partsbtn {
+        height: 44px !important;
+        min-width: 44px !important;
+        padding: 0 10px !important;
+        gap: 6px !important;
+        justify-content: center;
+    }
+
+
+    /*  */
+    .pf[data-mode="popup"][data-started="1"][data-parts="closed"] .pf-panel {
+        height: 100% !important;
+    }
+
+    .pf[data-mode="popup"][data-parts="open"] .pf-panel {
+        width: 100% !important;
+        height: 100% !important;
+    }
+
+    #chat-section .pfx-appliance {
+        align-items: unset;
+        border: 1px solid var(--border-default, #E2E6EE) !important;
+        border-radius: 14px;
+        width: 100%;
+        padding: 15px 15px;
+
+
+    }
+
+    #chat-section .pfx-head {
+        padding: 16px 15.5px 0;
+        border: 0;
+        background-color: unset;
+    }
+
+    #chat-section .pfx-plate {
+        width: 42px;
+        height: 42px;
+    }
+
+    #chat-section .pfx-appliance__title {
+        font-size: 15px;
+    }
+
+    #chat-section .pfx-appliance__problem {
+        font-size: 12px;
+    }
+
+    #chat-section .pfx-change {
+        border: 0;
+        padding: 0;
+        background: unset;
+        color: #1360c5;
+    }
+
+    #chat-section .pfx-change:hover {
+        background: unset;
+        color: #ca1c00;
+    }
+
+    #chat-section .pfx-cause__sub {
+        -webkit-line-clamp: 2;
+    }
+}
+
+/* =========================================================
+   FINAL PART FINDER HEADER RESPONSIVE FIX
+   Figma: Desktop 60px | Mobile 56px
+   ========================================================= */
+
+#chat-section .pf-bar {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 60px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding: 0 12px 0 20px;
+    background: #1360C5 !important;
+    flex-shrink: 0;
+}
+
+#chat-section .pf-bar .pf-bar__mark {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent !important;
+}
+
+#chat-section .pf-bar .brand-icon {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    background: #CA1C00;
+    color: #fff;
+}
+
+#chat-section .pf-bar__id {
+    min-width: 0;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+}
+
+#chat-section .pf-bar__id h2 {
+    margin: 0;
+    font-family: 'Raleway', sans-serif;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 20px;
+    color: #fff;
+    white-space: nowrap;
+}
+
+#chat-section .pf-bar__sub {
+    margin: 0;
+    font-family: 'Raleway', sans-serif;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 14px;
+    color: #D9E4FA;
+    white-space: nowrap;
+}
+
+#chat-section .pf-bar__act {
+    flex: 0 0 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-left: auto;
+}
+
+#chat-section .pf-bar .pf-bico {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    flex: 0 0 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: #fff !important;
+}
+
+#chat-section .pf-bar .pf-bico:hover {
+    background: rgba(255, 255, 255, .14);
+}
+
+/* #chat-section .pf-bar .pf-bico .pf-ic {
+    --s: 20px;
+} */
+
+#chat-section .pf-bar .pfx-newsearch {
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+/* =========================================================
+   FINAL PART FINDER HEADER RESPONSIVE FIX
+   Figma: Desktop 60px | Mobile 56px
+   ========================================================= */
+
+#chat-section .pf-bar {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 60px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding: 0 12px 0 20px;
+    background: #1360C5 !important;
+    flex-shrink: 0;
+}
+
+#chat-section .pf-bar .pf-bar__mark {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent !important;
+}
+
+#chat-section .pf-bar .brand-icon {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    background: #CA1C00;
+    color: #fff;
+}
+
+#chat-section .pf-bar__id {
+    min-width: 0;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+}
+
+#chat-section .pf-bar__id h2 {
+    margin: 0;
+    font-family: 'Raleway', sans-serif;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 20px;
+    color: #fff;
+    white-space: nowrap;
+}
+
+#chat-section .pf-bar__sub {
+    margin: 0;
+    font-family: 'Raleway', sans-serif;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 14px;
+    color: #D9E4FA;
+    white-space: nowrap;
+}
+
+#chat-section .pf-bar__act {
+    flex: 0 0 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-left: auto;
+}
+
+#chat-section .pf-bar .pf-bico {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    flex: 0 0 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: #fff !important;
+}
+
+#chat-section .pf-bar .pf-bico:hover {
+    background: rgba(255, 255, 255, .14);
+}
+
+#chat-section .pf-bar .pf-bico .pf-ic {
+    --s: 20px;
+}
+
+#chat-section .pf-bar .pfx-newsearch {
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+/* Mobile header */
+@media (max-width: 600px) {
+
+    #chat-section .pf-bar {
+        height: 56px !important;
+        padding: 0 6px 0 16px !important;
+        gap: 10px !important;
+    }
+
+    #chat-section .pf-bar .pf-bar__mark,
+    #chat-section .pf-bar .brand-icon {
+        width: 32px;
+        height: 32px;
+        flex: 0 0 32px;
+    }
+
+    #chat-section .pf-bar .brand-icon .pf-ic {
+        --s: 18px;
+    }
+
+    #chat-section .pf-bar__id {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    #chat-section .pf-bar__id h2 {
+        font-size: 17px;
+        line-height: 20px;
+    }
+
+    #chat-section .pf-bar__sub,
+    #chat-section .pf-bar__id #pf-status {
+        display: none !important;
+    }
+
+    #chat-section .pf-bar__act {
+        flex: 0 0 auto;
+        gap: 4px;
+    }
+
+    #chat-section .pf-bar .pf-bico {
+        width: 44px;
+        height: 44px;
+        min-width: 44px;
+        flex: 0 0 44px;
+    }
+
+    /* #chat-section .pf-bar .pf-bico .pf-ic {
+        --s: 22px !important;
+    } */
+
+    /* Show refresh instead of New Search text */
+    #chat-section .pf-bar .pfx-newsearch {
+        display: none !important;
+    }
+
+    /* Keep existing parts access available on mobile */
+    #chat-section .pf-bar .pf-partsbtn {
+        min-width: 44px;
+        height: 44px;
+    }
+}
+
+/* ===== Mobile Chat / Parts tabs (Figma Mobile 1–4) ===== */
+.pf-mtabs {
+    display: none;
+}
+
+@media (max-width: 900px) {
+    #chat-section .pf-mtabs {
+        display: none;
+    }
+
+    #chat-section[data-has-parts="1"] .pf-mtabs {
+        display: flex;
+        flex: 0 0 auto;
+    }
+
+    #chat-section[data-has-parts="1"] .pf-mtabs {
+        display: flex;
+        flex: 0 0 auto;
+        height: 47px;
+        background: #fff;
+        border-bottom: 1px solid #E4E7EC;
+        position: relative;
+        z-index: 30;
+    }
+
+    #chat-section .pf-mtab {
+        flex: 1 1 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        border: 0;
+        background: none;
+        font: 600 14px/20px 'Raleway', sans-serif;
+        color: #5B616E;
+        position: relative;
+        cursor: pointer;
+    }
+
+    #chat-section .pf-mtab::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -1px;
+        height: 3px;
+        background: transparent;
+    }
+
+    #chat-section .pf-mtab[aria-selected="true"] {
+        color: #1559C4;
+    }
+
+    #chat-section .pf-mtab[aria-selected="true"]::after {
+        background: #1559C4;
+    }
+
+    /* count pill: grey "—" when 0, blue with number when parts exist */
+    #chat-section .pf-mtab__n {
+        min-width: 22px;
+        height: 20px;
+        padding: 0 7px;
+        border-radius: 999px;
+        font: 700 11px/18px 'Raleway', sans-serif;
+        text-align: center;
+        background: #1559C4;
+        color: #fff;
+        line-height: 20px;
+    }
+
+    #chat-section .pf-mtab__n[data-zero="1"] {
+        background: #E2E6EE;
+        color: #474B55;
+        display: flex;
+        align-items: center;
+        padding: 0 6.5px;
+    }
+
+    #chat-section .pf-msg--ai .pf-bubble {
+        max-width: 100% !important;
+    }
+
+    /* old entry points are replaced by the tabs */
+    #chat-section .pf-bar .pf-partsbtn,
+    #chat-section .pf-tabs-arrow {
+        display: none !important;
+    }
+
+    /* Parts pane stops above chips + input, so they stay visible */
+    #chat-section .pf-body {
+        --pf-dock-h: 0px;
+    }
+
+    #chat-section .pf-parts {
+        bottom: var(--pf-dock-h) !important;
+    }
+}
+
+/* ===== Likely causes in the chat (mobile) ===== */
+.pf-chat-causes {
+    display: none;
+}
+
+@media (max-width: 900px) {
+
+    /* wrapper: optional "Parts paused" banner + the card */
+    #chat-section .pf-chat-causes {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        flex: 0 0 auto;
+        /* must not shrink inside the flex-column chat */
+        width: 100%;
+        box-sizing: border-box;
+        margin: 0;
+    }
+
+    #chat-section .pf-chat-causes .pfx-mm-banner {
+        margin: 0;
+    }
+
+    #chat-section .pf-cc__card {
+        box-sizing: border-box;
+        background: #fff;
+        border: 1px solid #E2E6EE;
+        border-radius: 14px;
+        overflow: hidden;
+    }
+
+    #chat-section .pf-cc__head {
+        padding: 14px 16px 12px;
+    }
+
+    #chat-section .pf-cc__label {
+        font: 800 11.5px/14px 'Raleway', sans-serif;
+        letter-spacing: .08em;
+        color: #5B616E;
+    }
+
+    #chat-section .pf-cc__sub {
+        margin-top: 2px;
+        font: 400 13px/18px 'Raleway', sans-serif;
+        color: #474B55;
+    }
+
+    #chat-section .pf-cc__row {
+        border-top: 1px solid #E2E6EE;
+    }
+
+    #chat-section .pf-cc__btn {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        padding: 12.5px 16px;
+        border: 0;
+        background: none;
+        text-align: left;
+        font: inherit;
+        cursor: pointer;
+    }
+
+    #chat-section .pf-cc__n {
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 14px;
+        background: #EEF3FC;
+        font: 800 13px/15px 'Raleway', sans-serif;
+        color: #1360C5;
+    }
+
+    #chat-section .pf-cc__name {
+        flex: 1 1 auto;
+        font: 700 14.5px/18px 'Raleway', sans-serif;
+        color: #121826;
+    }
+
+    #chat-section .pf-cc__chev {
+        flex: none;
+        width: 8px;
+        height: 8px;
+        border-right: 2px solid #5B616E;
+        border-bottom: 2px solid #5B616E;
+        transform: rotate(45deg);
+        transition: transform .2s;
+    }
+
+    #chat-section .pf-cc__row.is-open .pf-cc__chev {
+        transform: rotate(-135deg);
+    }
+
+    /* description: hidden until the row is opened (same text desktop shows) */
+    #chat-section .pf-cc__desc {
+        display: none;
+        padding: 0 16px 14px 56px;
+        font: 400 13px/18px 'Raleway', sans-serif;
+        color: #474B55;
+    }
+
+    #chat-section .pf-cc__row.is-open .pf-cc__desc {
+        display: block;
+    }
+
+    #chat-section .pf-cc__row.no-desc .pf-cc__chev,
+    #chat-section .pf-cc__row.no-desc .pf-cc__desc {
+        display: none;
+    }
+
+    /* Parts tab is inert until real parts exist */
+    #chat-section .pf-mtab:has(.pf-mtab__n[data-zero="1"]) {
+        cursor: default;
+    }
+}
+
+/* Copy part number: success feedback */
+#chat-section .pfx-copy {
+    position: relative;
+}
+
+#chat-section .pfx-copy.is-ok {
+    background: #E8F6EC;
+    border-color: #049C2E;
+    color: #036B20;
+}
+
+#chat-section .pfx-copy.is-ok .pf-ic {
+    color: #036B20;
+}
+
+#chat-section .pfx-copy.is-ok.is-fail {
+    background: #FDECEA;
+    border-color: #F0B8B0;
+    color: #9A1B00;
+}
+
+#chat-section .pfx-copy.is-ok::after {
+    content: attr(data-msg);
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 6px);
+    padding: 5px 9px;
+    border-radius: 6px;
+    background: #121826;
+    color: #fff;
+    font: 700 12px/14px var(--fg-font);
+    white-space: nowrap;
+    pointer-events: none;
+    animation: pfxCopyPop .18s ease;
+}
+
+@keyframes pfxCopyPop {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.pfx-link{background:none;border:0;color:#3b3bd6;font-size:12px;font-weight:600;cursor:pointer;padding:0 0 0 8px}

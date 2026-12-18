@@ -845,104 +845,18 @@ def _ensure_content_generation_schema(cursor):
 
 
 def init_db():
-    with get_db() as (conn, cursor):
+    from db_setup import ensure_tables, setup_database
 
-        cursor.execute(
-            """
-        CREATE TABLE IF NOT EXISTS sessions (
-            id VARCHAR(255) PRIMARY KEY,
-            first_message_at DATETIME,
-            last_message_at DATETIME,
-            message_count INT DEFAULT 0,
-            first_intent VARCHAR(100),
-            tokens_total INT DEFAULT 0,
-            duration_seconds INT DEFAULT 0
+    if DB_CONFIG.get("database"):
+        setup_database(
+            host=DB_CONFIG.get("host"),
+            user=DB_CONFIG.get("user"),
+            password=DB_CONFIG.get("password"),
+            database=DB_CONFIG.get("database"),
         )
-        """
-        )
-
-        cursor.execute(
-            """
-        CREATE TABLE IF NOT EXISTS messages (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            session_id VARCHAR(255),
-            created_at DATETIME,
-            user_message TEXT,
-            ai_message TEXT,
-            intent VARCHAR(100),
-            stage VARCHAR(100),
-            entities JSON,
-            suggestions JSON,
-            products JSON,
-            tokens_input INT DEFAULT 0,
-            tokens_output INT DEFAULT 0,
-            FOREIGN KEY (session_id) REFERENCES sessions(id)
-        )
-        """
-        )
-
-        cursor.execute(
-            """
-        CREATE TABLE IF NOT EXISTS products_shown (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            session_id VARCHAR(255),
-            message_id INT,
-            created_at DATETIME,
-            source VARCHAR(50),
-            product_id VARCHAR(255),
-            title TEXT,
-            sku VARCHAR(255),
-            price VARCHAR(50),
-            vendor VARCHAR(255),
-            availability JSON
-        )
-        """
-        )
-
-        cursor.execute(
-            """
-        CREATE TABLE IF NOT EXISTS ai_calls (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            session_id VARCHAR(255),
-            message_id INT,
-            created_at DATETIME,
-            call_type VARCHAR(100),
-            model VARCHAR(100),
-            prompt TEXT,
-            response TEXT,
-            tokens_input INT,
-            tokens_output INT,
-            tokens_total INT
-        )
-        """
-        )
-
-        cursor.execute(
-            """
-        CREATE TABLE IF NOT EXISTS product_events (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            session_id VARCHAR(255),
-            message_id INT,
-            product_id VARCHAR(255),
-            event_type VARCHAR(50),
-            created_at DATETIME
-        )
-        """
-        )
-        cursor.execute(
-            """
-        CREATE TABLE IF NOT EXISTS chat_ratings (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            session_id VARCHAR(255) NOT NULL,
-            message_id INT NULL,
-            rating TINYINT NOT NULL,
-            created_at DATETIME NOT NULL,
-            updated_at DATETIME NOT NULL,
-            UNIQUE KEY uq_chat_ratings_session (session_id),
-            INDEX idx_chat_ratings_created (created_at)
-        )
-        """
-        )
+    else:
+        with get_db() as (conn, cursor):
+            ensure_tables(cursor)
 
     logger.info("MySQL tables initialized successfully ✅")
 

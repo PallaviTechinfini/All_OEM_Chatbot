@@ -1872,6 +1872,17 @@ Return ONLY a valid JSON array of verified OEM parts:
                 hits = search_parts_by_model_and_type(model_num, part_type)
                 if hits:
                     alg_hit = hits[0]
+            if not alg_hit and p_name and model_num == "unknown":
+                name_hits = search_by_part_number(p_name)
+                if name_hits:
+                    req_words = [
+                        w for w in str(part_type or "").lower().split() if len(w) > 2
+                    ]
+                    for nh in name_hits:
+                        title_l = str(nh.get("title") or "").lower()
+                        if not req_words or all(w in title_l for w in req_words):
+                            alg_hit = nh
+                            break
             # NLA? show its substitute if it has one, else keep the NLA part itself
             if alg_hit and alg_hit.get("is_nla"):
                 alg_hit = (resolve_nla_substitutes([alg_hit]) or [alg_hit])[0]
@@ -1884,9 +1895,6 @@ Return ONLY a valid JSON array of verified OEM parts:
                     if handle
                     else ""
                 )
-
-            if not redirect_url:
-                redirect_url = s.get("search_url") or ""
 
             combined.append(
                 {
@@ -1902,8 +1910,11 @@ Return ONLY a valid JSON array of verified OEM parts:
                     ),
                     "vendor": s.get("vendor", ""),
                     "short_reason": clean_reason(s.get("short_reason", "")),
+                    # Keep external web search URL only in web_verify_url for backend model checks;
+                    # never expose third-party URLs as user navigation links.
                     "search_url": redirect_url,
                     "redirect_url": redirect_url,
+                    "web_verify_url": s.get("search_url") or "",
                     "image": full_prod.get("image") if full_prod else None,
                     "price": full_prod.get("price") if full_prod else None,
                     "source": "ai_suggestion",

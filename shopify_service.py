@@ -435,6 +435,32 @@ def _admin_graphql(query: str, variables: dict | None = None, timeout: int = 10)
     return {"errors": [{"message": "Shopify Admin GraphQL retries exhausted"}]}
 
 
+_shop_name_cache: dict[str, str] = {}
+
+
+def get_shop_display_name(shop_hint: str | None = None) -> str:
+    """Return and cache the Shopify store's display name (shop.name) for the active store."""
+    cfg = Config.get_shopify_config(shop_hint)
+    store_key = cfg["key"]
+    cached = _shop_name_cache.get(store_key)
+    if cached:
+        return cached
+    try:
+        url = f"https://{cfg['store']}/admin/api/{cfg['api_version']}/graphql.json"
+        sess = _get_shopify_session(cfg)
+        res = sess.post(url, json={"query": "{ shop { name } }"}, timeout=4)
+        if res.status_code == 200:
+            name = (
+                ((res.json().get("data") or {}).get("shop") or {}).get("name") or ""
+            ).strip()
+            if name:
+                _shop_name_cache[store_key] = name
+                return name
+    except Exception as exc:
+        logger.debug(f"get_shop_display_name failed for {store_key}: {exc}")
+    return (cfg.get("store") or store_key).strip()
+
+
 def _norm_sku(s) -> str:
     return "".join(ch for ch in str(s or "").upper() if ch.isalnum())
 

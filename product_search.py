@@ -1761,6 +1761,50 @@ def build_final_recommendations(
                 seen_skus.add(card_key)
                 matched_pt = str(s.get("matched_part_type") or "").strip().lower()
                 c_info = cause_map.get(matched_pt, {})
+                cat_by_name = []
+                if s.get("full_product"):
+                    cat_by_name = [s["full_product"]]
+                elif not model_number:
+                    _raw_name_hits = search_by_part_number(s.get("name"))
+                    _req_words = [
+                        w for w in matched_pt.split() if len(w) > 2
+                    ] if matched_pt else []
+                    for _nh in _raw_name_hits:
+                        _tl = str(_nh.get("title") or "").lower()
+                        if not _req_words or all(_phrase_in_text(w, _tl) for w in _req_words):
+                            cat_by_name.append(_nh)
+                            break
+                if cat_by_name:
+                    _hit = cat_by_name[0]
+                    _handle = _hit.get("handle") or ""
+                    _store_url = Config.get_shopify_config()["public_url"]
+                    _redirect = f"{_store_url}/products/{_handle}" if _handle else ""
+                    _sku = str(_hit.get("sku") or "").strip().upper()
+                    final_cards.append(
+                        {
+                            "objectID": _hit.get("objectID") or _sku or card_key,
+                            "variant_id": _hit.get("variant_id"),
+                            "sku": _hit.get("sku") or _sku,
+                            "part_number": _hit.get("sku") or _sku,
+                            "title": _hit.get("title") or s.get("name"),
+                            "name": _hit.get("title") or s.get("name"),
+                            "image": _hit.get("image")
+                            or "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/New_Project.png",
+                            "handle": _handle,
+                            "redirect_url": _redirect,
+                            "price": _hit.get("price"),
+                            "inventory_available": _hit.get("inventory_available", True),
+                            "is_nla": _hit.get("is_nla", False),
+                            "vendor": _hit.get("vendor") or s.get("vendor") or "",
+                            "matched_part_type": s.get("matched_part_type") or "",
+                            "why_fits": s.get("short_reason") or "",
+                            "cause_description": c_info.get("description", ""),
+                            "how_to_fix": c_info.get("steps", []),
+                            "source": "reconciled_ai_catalog_title_match",
+                            "verified_compatible": True,
+                        }
+                    )
+                    continue
                 final_cards.append(
                     {
                         "objectID": card_key,
@@ -1770,7 +1814,7 @@ def build_final_recommendations(
                         "name": s.get("name"),
                         "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/New_Project.png",
                         "handle": "",
-                        "redirect_url": s.get("search_url") or "",
+                        "redirect_url": "",
                         "price": None,
                         "inventory_available": True,
                         "is_nla": False,
@@ -1863,11 +1907,7 @@ def build_final_recommendations(
                 )
                 handle = hit.get("handle") or ""
                 store_url = Config.get_shopify_config()["public_url"]
-                redirect_url = (
-                    f"{store_url}/products/{handle}"
-                    if handle
-                    else (s.get("search_url") or "")
-                )
+                redirect_url = f"{store_url}/products/{handle}" if handle else ""
                 img = hit.get("image")
                 if (
                     not img
@@ -1918,7 +1958,9 @@ def build_final_recommendations(
         logger.info(
             f"   ↳ [STEP 2: NO CATALOG SKU HIT] SKU '{pnum}' not in Shopify catalog."
         )
-        search_url_str = str(s.get("search_url") or "").upper()
+        search_url_str = str(
+            s.get("web_verify_url") or s.get("search_url") or ""
+        ).upper()
         short_reason_str = str(s.get("short_reason") or "").upper()
 
         if (
@@ -1943,7 +1985,7 @@ def build_final_recommendations(
                 "name": s.get("name") or f"Part #{pnum}",
                 "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/New_Project.png",
                 "handle": "",
-                "redirect_url": s.get("search_url") or "",
+                "redirect_url": "",
                 "price": None,
                 "inventory_available": True,
                 "is_nla": False,

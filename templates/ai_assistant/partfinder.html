@@ -994,6 +994,20 @@
         const ACTIVE_STORE_URL = ACTIVE_SHOP
             ? (SHOP_PUBLIC_URLS[ACTIVE_SHOP] || "").replace(/\/+$/, "")
             : "";
+        function storeProductUrl(rawUrl, handle) {
+            if (!ACTIVE_STORE_URL) return "";
+            const h = String(handle || "").trim().replace(/^\/+/, "");
+            if (h) return `${ACTIVE_STORE_URL}/products/${h}`;
+            const raw = String(rawUrl || "").trim();
+            if (!raw || raw === "#") return "";
+            try {
+                const u = new URL(raw, window.location.href);
+                const activeHost = new URL(ACTIVE_STORE_URL).hostname;
+                return u.hostname === activeHost ? u.toString() : "";
+            } catch (_) {
+                return "";
+            }
+        }
         (function syncHeaderShopName(name) {
             const sub = document.getElementById("pf-bar-sub");
             if (sub && name) sub.textContent = name;
@@ -2521,7 +2535,8 @@
                         title: s.name || full.title || key,
                         name: s.name || full.title || key,
                         image: s.image || full.image || fallbackImg,
-                        redirect_url: s.redirect_url || s.search_url || (full.handle ? `${ACTIVE_STORE_URL}/products/${full.handle}` : ""),
+                        handle: full.handle || "",
+                        redirect_url: storeProductUrl(s.redirect_url || s.search_url, full.handle),
                         price: s.price || full.price || null,
                         matched_part_type: s.matched_part_type || "",
                         why_fits: s.short_reason || "",
@@ -2658,7 +2673,7 @@
 
             const pNum = p.sku || p.part_number || "";
             const titleText = p.title || p.name || "Replacement Part";
-            const redirectUrl = p.redirect_url || (p.handle ? `${ACTIVE_STORE_URL}/products/${p.handle}` : "#");
+            const redirectUrl = storeProductUrl(p.redirect_url, p.handle) || "#";
 
             const rawPrice = (p.price !== undefined && p.price !== null) ? String(p.price).replace(/[^0-9.]/g, "") : "";
             const priceVal = rawPrice !== "" ? Number(rawPrice) : null;
@@ -3002,7 +3017,8 @@
                         part_number: s.part_number || full.sku || "",
                         price: s.price || full.price || null,
                         image: s.image || full.image || fallbackImg,
-                        redirect_url: s.redirect_url || s.search_url || (full.handle ? `${ACTIVE_STORE_URL}/products/${full.handle}` : ""),
+                        handle: full.handle || "",
+                        redirect_url: storeProductUrl(s.redirect_url || s.search_url, full.handle),
                         why_fits: s.short_reason || "",
                         source: s.source || "ai_suggestion",
                         is_ai_suggested: true
@@ -3063,7 +3079,7 @@
                 const full = s.full_product || {};
                 return {
                     image: full.image, handle: full.handle || full.objectID,
-                    linkUrl: s.search_url || "", vendor: s.vendor || "",
+                    linkUrl: storeProductUrl(s.redirect_url || s.search_url, full.handle), vendor: s.vendor || "",
                     name: s.name || full.title, sku: s.part_number || full.sku,
                     price: full.price, whyText: s.short_reason || "",
                     key: s.part_number || full.sku || s.name,
@@ -3102,9 +3118,7 @@
            PDP for catalog matches, out to the vendor page for pure web-search
            AI picks, or a copy-part-number button when there's no link at all. */
         function buildRepairPartCard(it, partType, fallbackImg) {
-            const href = it.handle
-                ? `${ACTIVE_STORE_URL}/products/${it.handle}`
-                : (it.linkUrl || "");
+            const href = storeProductUrl(it.linkUrl, it.handle);
 
             const card = document.createElement(href ? "a" : "div");
             card.className = "repair-part-card";
@@ -4984,7 +4998,7 @@
                             sku: s.part_number || full.sku || "", part_number: s.part_number || full.sku || "",
                             title: s.name || full.title || k, name: s.name || full.title || k,
                             image: s.image || full.image || "", handle: full.handle || "",
-                            redirect_url: s.redirect_url || s.search_url || (full.handle ? `${ACTIVE_STORE_URL}/products/${full.handle}` : ""),
+                            redirect_url: storeProductUrl(s.redirect_url || s.search_url, full.handle),
                             price: s.price || full.price || null, matched_part_type: s.matched_part_type || "",
                             source: s.source || "ai_suggestion", vendor: s.vendor || "", fit_note: s.fit_note || "",
                         });
@@ -5101,7 +5115,7 @@
                 const price = hasValidPrice
                     ? new Intl.NumberFormat("en-US", {style: "currency", currency: "USD"}).format(pv) : "";
 
-                let url = p.redirect_url || (p.handle ? `${ACTIVE_STORE_URL}/products/${p.handle}` : "");
+                let url = storeProductUrl(p.redirect_url, p.handle);
                 if (url && typeof withPartfinderSource === "function") url = withPartfinderSource(url);
 
                 let badge;

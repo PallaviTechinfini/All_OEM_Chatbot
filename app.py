@@ -105,7 +105,6 @@ from ai_services import (
     order_support_reply,
     is_support_request_ai,
     support_redirect_reply,
-    SUPPORT_URL,
     short_reply,
     compose_search_reply,
     compatibility_reply,
@@ -2543,7 +2542,7 @@ def _chat_core():
                 "products": [],
                 "ai_suggestions": [],
                 "entities": memory.get("entities") or {},
-                "support_url": SUPPORT_URL,
+                "support_url": f"{Config.get_shopify_config()['public_url']}/pages/contact",
             }
         )
 

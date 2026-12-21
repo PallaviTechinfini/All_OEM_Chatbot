@@ -126,7 +126,7 @@ def get_encompass_availability(barcode: str, catalog_sku: str = "") -> dict:
                 "replacement_manufacturer": repl_mfg_name,
                 "replacement_handle": repl_handle,
                 "replacement_url": (
-                    f"https://genuinereplacementparts.com/products/{repl_handle}"
+                    f"{Config.get_shopify_config()['public_url']}/products/{repl_handle}"
                     if repl_handle
                     else ""
                 ),
@@ -199,6 +199,6 @@ def enrich_with_availability(products: list, limit: int = 8) -> list:
         product["availability"] = availability
 
     with ThreadPoolExecutor(max_workers=8) as executor:
-        executor.map(_fetch_one, enumerate(enriched))
+        list(executor.map(Config.wrap_context(_fetch_one), enumerate(enriched)))
 
     return enriched

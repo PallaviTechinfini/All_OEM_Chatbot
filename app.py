@@ -186,19 +186,24 @@ app.config.update(
 
 
 db.init_db()  # create tables on startup if they don't exist
+_CORS_ORIGINS = [
+    "https://spark236.myshopify.com",
+    "https://3398-150-129-146-122.ngrok-free.app",
+    "http://127.0.0.1:5000",
+    "http://localhost:5000",
+    "http://127.0.0.1:4040",
+    "https://genuinereplacementparts.com",
+    "https://www.genuinereplacementparts.com",
+    "https://grp-site.myshopify.com",
+]
+for _shop_origin in Config.get_all_shopify_origins():
+    if _shop_origin not in _CORS_ORIGINS:
+        _CORS_ORIGINS.append(_shop_origin)
+
 CORS(
     app,
     supports_credentials=True,
-    origins=[
-        "https://spark236.myshopify.com",
-        "https://3398-150-129-146-122.ngrok-free.app",
-        "http://127.0.0.1:5000",
-        "http://localhost:5000",
-        "http://127.0.0.1:4040",
-        "https://genuinereplacementparts.com",
-        "https://www.genuinereplacementparts.com",
-        "https://grp-site.myshopify.com",
-    ],
+    origins=_CORS_ORIGINS,
 )
 BASE_URL = os.getenv("BASE_URL", " ")
 label_scan_client = OpenAI(api_key=Config.LABEL_SCAN_OPENAI_KEY)
@@ -213,6 +218,7 @@ _CHAT_STATE_KEYS = (
     "last_reply_text",
     "last_message_id",
     "cart_id",
+    "shop_key",
     "last_active",
 )
 
@@ -250,8 +256,39 @@ def _attach_chat_state(inner):
         return inner
     if "memory" not in data and isinstance(session.get("memory"), dict):
         data["memory"] = session.get("memory")
+    active_cfg = Config.get_shopify_config()
+    data["shop"] = active_cfg["key"]
+    data["store_url"] = active_cfg["public_url"]
     data["chat_state"] = _dump_chat_state()
     return jsonify(data), status_code
+
+
+def _resolve_request_shop_hint() -> str | None:
+    payload = request.get_json(silent=True)
+    if isinstance(payload, dict) and payload.get("shop"):
+        return str(payload.get("shop"))
+    for explicit in (
+        request.args.get("shop"),
+        request.form.get("shop"),
+        request.headers.get("X-Shopify-Shop"),
+    ):
+        if explicit:
+            return str(explicit)
+    for header_val in (
+        request.headers.get("Origin"),
+        request.headers.get("Referer"),
+        request.host,
+    ):
+        if not header_val:
+            continue
+        low = str(header_val).lower()
+        for cfg in Config.SHOPIFY_STORES.values():
+            store_dom = (cfg.get("store") or "").lower()
+            if (store_dom and store_dom in low) or any(
+                alias in low for alias in (cfg.get("aliases") or ()) if "." in alias
+            ):
+                return str(header_val)
+    return None
 
 
 @app.before_request
@@ -295,6 +332,12 @@ def setup_session() -> None:
     if "memory" not in session:
         session["memory"] = copy.deepcopy(DEFAULT_MEMORY)
 
+    shop_hint = _resolve_request_shop_hint()
+    active_shop = Config.set_active_shop(shop_hint or session.get("shop_key"))
+    if session.get("shop_key") and session.get("shop_key") != active_shop:
+        session.pop("cart_id", None)
+    session["shop_key"] = active_shop
+
     session["last_active"] = now.isoformat()
     session.permanent = True
 
@@ -304,7 +347,12 @@ def setup_session() -> None:
 # ---------------------------------------------------------------------------
 @app.route("/previous_one")
 def home():
-    return render_template("ai_assistant/index.html", BASE_URL=BASE_URL)
+    return render_template(
+        "ai_assistant/index.html",
+        BASE_URL=BASE_URL,
+        DEFAULT_SHOP=Config.get_active_shop_key(),
+        SHOP_PUBLIC_URLS=Config.get_public_shop_urls(),
+    )
 
 
 PAGE_CONTEXT_FIELDS = {
@@ -386,12 +434,19 @@ def partfinder_page(raw_text=None):
         seeded_message=seeded_message,
         hide_pricing=hide_pricing,
         page_context=page_context,
+        DEFAULT_SHOP=Config.get_active_shop_key(),
+        SHOP_PUBLIC_URLS=Config.get_public_shop_urls(),
     )
 
 
 @app.route("/compatibility-check")
 def compatibility_page():
-    return render_template("ai_assistant/compatibility.html", BASE_URL=BASE_URL)
+    return render_template(
+        "ai_assistant/compatibility.html",
+        BASE_URL=BASE_URL,
+        DEFAULT_SHOP=Config.get_active_shop_key(),
+        SHOP_PUBLIC_URLS=Config.get_public_shop_urls(),
+    )
 
 
 # =====================================================================

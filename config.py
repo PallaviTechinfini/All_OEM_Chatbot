@@ -4,10 +4,16 @@ Centralizes all configuration settings for easy management and scalability.
 """
 
 import os
+from contextvars import ContextVar, copy_context
+from urllib.parse import urlparse
 from dotenv import load_dotenv
 
 # Load environment variables
 load_dotenv()
+
+_active_shopify_store_var: ContextVar[str] = ContextVar(
+    "active_shopify_store", default="grp"
+)
 
 
 class Config:
@@ -36,11 +42,158 @@ class Config:
     MAX_QUERY_LENGTH = 1000
     MAX_RESPONSE_LENGTH = 5000
 
-    # Shopify credentials
+    # Shopify credentials (default / GRP)
     SHOPIFY_STORE = os.getenv("SHOPIFY_STORE")
     ACCESS_TOKEN = os.getenv("ACCESS_TOKEN")
     STOREFRONT_ACCESS_TOKEN = os.getenv("STOREFRONT_ACCESS_TOKEN")
     API_VERSION = os.getenv("API_VERSION")
+
+    # Multi-store Shopify configurations
+    SHOPIFY_STORES = {
+        "grp": {
+            "key": "grp",
+            "store": (os.getenv("GRP_SHOPIFY_STORE") or os.getenv("SHOPIFY_STORE") or "").strip(),
+            "access_token": (os.getenv("GRP_ACCESS_TOKEN") or os.getenv("ACCESS_TOKEN") or "").strip(),
+            "storefront_token": (
+                os.getenv("GRP_STOREFRONT_ACCESS_TOKEN")
+                or os.getenv("STOREFRONT_ACCESS_TOKEN")
+                or ""
+            ).strip(),
+            "api_version": (
+                os.getenv("GRP_API_VERSION") or os.getenv("API_VERSION") or "2025-01"
+            ).strip(),
+            "public_url": (
+                os.getenv("GRP_PUBLIC_URL") or "https://genuinereplacementparts.com"
+            )
+            .strip()
+            .rstrip("/"),
+            "aliases": ("grp", "genuinereplacementparts", "genuinereplacementparts.com"),
+        },
+        "spark": {
+            "key": "spark",
+            "store": (os.getenv("SPARK_SHOPIFY_STORE") or "").strip(),
+            "access_token": (os.getenv("SPARK_ACCESS_TOKEN") or "").strip(),
+            "storefront_token": (os.getenv("SPARK_STOREFRONT_ACCESS_TOKEN") or "").strip(),
+            "api_version": (
+                os.getenv("SPARK_API_VERSION") or os.getenv("API_VERSION") or "2025-01"
+            ).strip(),
+            "public_url": (
+                os.getenv("SPARK_PUBLIC_URL")
+                or (
+                    f"https://{(os.getenv('SPARK_SHOPIFY_STORE') or '').strip()}"
+                    if (os.getenv("SPARK_SHOPIFY_STORE") or "").strip()
+                    else "https://spark236.myshopify.com"
+                )
+            )
+            .strip()
+            .rstrip("/"),
+            "aliases": ("spark", "spark236", "spark236.myshopify.com"),
+        },
+        "minal": {
+            "key": "minal",
+            "store": (os.getenv("MINAL_SHOPIFY_STORE") or "").strip(),
+            "access_token": (os.getenv("MINAL_ACCESS_TOKEN") or "").strip(),
+            "storefront_token": (os.getenv("MINAL_STOREFRONT_ACCESS_TOKEN") or "").strip(),
+            "api_version": (
+                os.getenv("MINAL_API_VERSION") or os.getenv("API_VERSION") or "2025-01"
+            ).strip(),
+            "public_url": (
+                os.getenv("MINAL_PUBLIC_URL")
+                or (
+                    f"https://{(os.getenv('MINAL_SHOPIFY_STORE') or '').strip()}"
+                    if (os.getenv("MINAL_SHOPIFY_STORE") or "").strip()
+                    else "https://minaltest-store.myshopify.com"
+                )
+            )
+            .strip()
+            .rstrip("/"),
+            "aliases": (
+                "minal",
+                "minaltest",
+                "minal test store",
+                "minaltest-store",
+                "minaltest-store.myshopify.com",
+            ),
+        },
+    }
+
+    @classmethod
+    def resolve_shop_key(cls, shop_hint: str | None) -> str:
+        """Normalize a shop key, store domain, or URL into a configured store key."""
+        raw = str(shop_hint or "").strip().lower()
+        if not raw:
+            return "grp"
+        if "://" in raw:
+            host = (urlparse(raw).hostname or "").lower()
+        else:
+            host = raw.split("/", 1)[0].split(":", 1)[0].strip()
+        if host.startswith("www."):
+            host_no_www = host[4:]
+        else:
+            host_no_www = host
+
+        candidates = {raw, host, host_no_www}
+        if "." in host_no_www:
+            candidates.add(host_no_www.split(".", 1)[0])
+
+        for key, cfg in cls.SHOPIFY_STORES.items():
+            store_dom = (cfg.get("store") or "").lower()
+            pub_host = (urlparse(cfg.get("public_url") or "").hostname or "").lower()
+            tokens = set(cfg.get("aliases") or ())
+            if store_dom:
+                tokens.add(store_dom)
+                tokens.add(store_dom.split(".", 1)[0])
+            if pub_host:
+                tokens.add(pub_host)
+                tokens.add(pub_host.removeprefix("www."))
+            if candidates & tokens:
+                return key
+        return "grp"
+
+    @classmethod
+    def set_active_shop(cls, shop_hint: str | None) -> str:
+        """Bind the active Shopify store key for the current request/context."""
+        key = cls.resolve_shop_key(shop_hint)
+        _active_shopify_store_var.set(key)
+        return key
+
+    @classmethod
+    def get_active_shop_key(cls) -> str:
+        """Return the active Shopify store key (defaults to 'grp')."""
+        return _active_shopify_store_var.get() or "grp"
+
+    @classmethod
+    def get_shopify_config(cls, shop_hint: str | None = None) -> dict:
+        """Return the active (or hinted) store's Shopify credentials."""
+        key = cls.resolve_shop_key(shop_hint) if shop_hint else cls.get_active_shop_key()
+        cfg = cls.SHOPIFY_STORES.get(key) or cls.SHOPIFY_STORES["grp"]
+        if not cfg.get("store") or not cfg.get("access_token"):
+            return cls.SHOPIFY_STORES["grp"]
+        return cfg
+
+    @classmethod
+    def get_public_shop_urls(cls) -> dict[str, str]:
+        """Return {shop_key: public_url} for all configured stores."""
+        return {k: v["public_url"] for k, v in cls.SHOPIFY_STORES.items() if v.get("public_url")}
+
+    @classmethod
+    def get_all_shopify_origins(cls) -> list[str]:
+        """Return unique https:// origins for every configured Shopify store."""
+        origins: list[str] = []
+        for cfg in cls.SHOPIFY_STORES.values():
+            for raw in (
+                f"https://{cfg['store']}" if cfg.get("store") else "",
+                cfg.get("public_url") or "",
+            ):
+                if raw and raw not in origins:
+                    origins.append(raw)
+        return origins
+
+    @staticmethod
+    def wrap_context(fn):
+        """Wrap a callable so worker threads inherit the active Shopify store."""
+        ctx = copy_context()
+        return lambda *args, **kwargs: ctx.run(fn, *args, **kwargs)
 
     # Database credentials
     HOST = os.getenv("HOST")

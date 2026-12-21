@@ -929,7 +929,7 @@
         });
         const welcomeOrderBtn = document.getElementById("welcome-order-btn");
         if (welcomeOrderBtn) welcomeOrderBtn.addEventListener("click", () => {
-            window.open("https://genuinereplacementparts.com/pages/track-order", "_blank", "noopener");
+            window.open(`${ACTIVE_STORE_URL}/pages/track-order`, "_blank", "noopener");
         });
         [welcomeTypeBtn, welcomeDescribeBtn].forEach(btn => {
             if (!btn) return;
@@ -963,6 +963,35 @@
             sendMessage(`I need parts for my ${spoken}`);
         });
         const BASE_URL = {{BASE_URL | default ("") | tojson }};
+        const DEFAULT_SHOP = {{DEFAULT_SHOP | default ("grp") | tojson }};
+        const SHOP_PUBLIC_URLS = {{SHOP_PUBLIC_URLS | default ({}) | tojson }};
+        function resolveShopKey(hint) {
+            const raw = String(hint || "").trim().toLowerCase();
+            if (!raw) return "";
+            if (raw.includes("spark236") || raw === "spark") return "spark";
+            if (raw.includes("minal")) return "minal";
+            if (raw.includes("genuinereplacementparts") || raw.includes("grp-site") || raw === "grp") return "grp";
+            return "";
+        }
+        function detectActiveShop() {
+            const qp = new URLSearchParams(window.location.search).get("shop");
+            if (qp) return resolveShopKey(qp) || qp.trim().toLowerCase();
+            if (window.Shopify && window.Shopify.shop) {
+                return resolveShopKey(window.Shopify.shop) || window.Shopify.shop;
+            }
+            const byHost = resolveShopKey(window.location.hostname);
+            if (byHost) return byHost;
+            try {
+                if (document.referrer) {
+                    const refHost = new URL(document.referrer).hostname;
+                    const byRef = resolveShopKey(refHost);
+                    if (byRef) return byRef;
+                }
+            } catch (_) {}
+            return DEFAULT_SHOP || "grp";
+        }
+        const ACTIVE_SHOP = detectActiveShop();
+        const ACTIVE_STORE_URL = (SHOP_PUBLIC_URLS[ACTIVE_SHOP] || "https://genuinereplacementparts.com").replace(/\/+$/, "");
         const SEEDED_MESSAGE = {{seeded_message | default ("") | tojson }};
         const PAGE_CONTEXT = {{page_context | default ({}) | tojson }};
         let pendingPageContext = Object.keys(PAGE_CONTEXT || {}).length ? PAGE_CONTEXT : null;
@@ -970,7 +999,7 @@
         let _pfRatingShown = false;
         let _pfRatingTimer = null;
         const PF_RATING_DELAY_MS = 5000;
-        const PF_SUPPORT_URL = "https://genuinereplacementparts.com/pages/contact";
+        const PF_SUPPORT_URL = `${ACTIVE_STORE_URL}/pages/contact`;
 
         /* ========================= THEME TOGGLE ========================= */
         const themeToggle = document.getElementById("theme-toggle");
@@ -1809,6 +1838,7 @@
                     message,
                     memory: chatMemory,
                     chat_state: chatState,
+                    shop: ACTIVE_SHOP,
                     model: selectedModel,
                     browser_id: getBrowserId(),
                     device_type: getDeviceType()
@@ -2106,7 +2136,7 @@
                 } else {
                     // ── Catalog card: clickable link as before ──
                     const slug = full.handle || full.objectID || "";
-                    const redirectUrl = `https://genuinereplacementparts.com/products/${slug}`;
+                    const redirectUrl = `${ACTIVE_STORE_URL}/products/${slug}`;
 
                     const card = document.createElement("a");
                     card.className = "ai-suggestion-card";
@@ -2256,6 +2286,7 @@
                     if (appliance) qs.set("appliance", appliance);
                     if (brand) qs.set("brand", brand);
                     if (model) qs.set("model", model);
+                    if (ACTIVE_SHOP) qs.set("shop", ACTIVE_SHOP);
                     _aiGuideCache[key] = fetch(`${BASE_URL}/part-guide?${qs.toString()}`, {credentials: "include", signal: _guideAbort.signal})
 
                         .then(async r => {
@@ -2454,7 +2485,7 @@
                         title: s.name || full.title || key,
                         name: s.name || full.title || key,
                         image: s.image || full.image || fallbackImg,
-                        redirect_url: s.redirect_url || s.search_url || (full.handle ? `https://genuinereplacementparts.com/products/${full.handle}` : ""),
+                        redirect_url: s.redirect_url || s.search_url || (full.handle ? `${ACTIVE_STORE_URL}/products/${full.handle}` : ""),
                         price: s.price || full.price || null,
                         matched_part_type: s.matched_part_type || "",
                         why_fits: s.short_reason || "",
@@ -2591,7 +2622,7 @@
 
             const pNum = p.sku || p.part_number || "";
             const titleText = p.title || p.name || "Replacement Part";
-            const redirectUrl = p.redirect_url || (p.handle ? `https://genuinereplacementparts.com/products/${p.handle}` : "#");
+            const redirectUrl = p.redirect_url || (p.handle ? `${ACTIVE_STORE_URL}/products/${p.handle}` : "#");
 
             const rawPrice = (p.price !== undefined && p.price !== null) ? String(p.price).replace(/[^0-9.]/g, "") : "";
             const priceVal = rawPrice !== "" ? Number(rawPrice) : null;
@@ -2646,14 +2677,14 @@
                 if (avail.replacement_url) {
                     substituteRedirectUrl = avail.replacement_url;
                 } else if (avail.replacement_handle) {
-                    substituteRedirectUrl = `https://genuinereplacementparts.com/products/${avail.replacement_handle}`;
+                    substituteRedirectUrl = `${ACTIVE_STORE_URL}/products/${avail.replacement_handle}`;
                 } else {
                     const mfgSlug = (replMfg || "").toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
                     const pnSlug = (replPN || "").toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
                     if (mfgSlug && pnSlug) {
-                        substituteRedirectUrl = `https://genuinereplacementparts.com/products/${mfgSlug}-${pnSlug}`;
+                        substituteRedirectUrl = `${ACTIVE_STORE_URL}/products/${mfgSlug}-${pnSlug}`;
                     } else if (replPN) {
-                        substituteRedirectUrl = `https://genuinereplacementparts.com/search?q=${encodeURIComponent(((replMfg ? replMfg + " " : "") + replPN).trim())}`;
+                        substituteRedirectUrl = `${ACTIVE_STORE_URL}/search?q=${encodeURIComponent(((replMfg ? replMfg + " " : "") + replPN).trim())}`;
                     }
                 }
 
@@ -2935,7 +2966,7 @@
                         part_number: s.part_number || full.sku || "",
                         price: s.price || full.price || null,
                         image: s.image || full.image || fallbackImg,
-                        redirect_url: s.redirect_url || s.search_url || (full.handle ? `https://genuinereplacementparts.com/products/${full.handle}` : ""),
+                        redirect_url: s.redirect_url || s.search_url || (full.handle ? `${ACTIVE_STORE_URL}/products/${full.handle}` : ""),
                         why_fits: s.short_reason || "",
                         source: s.source || "ai_suggestion",
                         is_ai_suggested: true
@@ -3036,7 +3067,7 @@
            AI picks, or a copy-part-number button when there's no link at all. */
         function buildRepairPartCard(it, partType, fallbackImg) {
             const href = it.handle
-                ? `https://genuinereplacementparts.com/products/${it.handle}`
+                ? `${ACTIVE_STORE_URL}/products/${it.handle}`
                 : (it.linkUrl || "");
 
             const card = document.createElement(href ? "a" : "div");
@@ -3115,7 +3146,7 @@
             item.className = "cause-part-item";
             if (!isStatic) {
                 const slug = full.handle || full.objectID || "";
-                item.href = `https://genuinereplacementparts.com/products/${slug}`;
+                item.href = `${ACTIVE_STORE_URL}/products/${slug}`;
                 item.target = "_blank";
             }
 
@@ -4085,7 +4116,7 @@
                 if (!variantId) {console.error("No variant ID found"); return;}
                 e.target.innerText = "Adding...";
                 e.target.disabled = true;
-                fetch("https://spark236.myshopify.com/cart/add.js", {
+                fetch(`${ACTIVE_STORE_URL}/cart/add.js`, {
                     method: "POST",
                     headers: {"Content-Type": "application/json"},
                     body: JSON.stringify({id: variantId, quantity: 1})
@@ -4094,7 +4125,7 @@
                     .then(data => {
                         e.target.innerText = "Added ✅";
                         setTimeout(() => {e.target.innerText = "Add to Cart"; e.target.disabled = false;}, 1500);
-                        fetch('https://spark236.myshopify.com/cart.js').then(r => r.json()).then(cart => {
+                        fetch(`${ACTIVE_STORE_URL}/cart.js`).then(r => r.json()).then(cart => {
                             const cartCount = document.querySelector('.cart-count');
                             if (cartCount) cartCount.innerText = cart.item_count;
                         });
@@ -4136,7 +4167,9 @@
         function withPartfinderSource(url) {
             try {
                 const u = new URL(url, window.location.href);
-                if (u.hostname !== "genuinereplacementparts.com" && !u.hostname.endsWith(".genuinereplacementparts.com")) return url;
+                const activeHost = new URL(ACTIVE_STORE_URL).hostname;
+                const isKnownStore = u.hostname === activeHost || u.hostname === "genuinereplacementparts.com" || u.hostname.endsWith(".genuinereplacementparts.com") || u.hostname.endsWith(".myshopify.com");
+                if (!isKnownStore) return url;
                 u.searchParams.delete("source");
                 if (!u.searchParams.has("pf")) u.search = u.search ? u.search + "&pf" : "?pf";
                 return u.toString();
@@ -4251,6 +4284,7 @@
                 const formData = new FormData();
                 formData.append("image", file);
                 if (chatState) formData.append("chat_state", chatState);
+                if (ACTIVE_SHOP) formData.append("shop", ACTIVE_SHOP);
                 const response = await fetch(`${BASE_URL}/extract-model-info`, {method: "POST", credentials: "include", body: formData});
                 if (localScanToken !== _activeSessionToken) return;
                 const data = await response.json();
@@ -4533,7 +4567,7 @@
                             method: "POST",
                             credentials: "include",
                             headers: {"Content-Type": "application/json"},
-                            body: JSON.stringify({rating, chat_state: chatState})
+                            body: JSON.stringify({rating, chat_state: chatState, shop: ACTIVE_SHOP})
                         });
                     } catch (e) {console.error("rate-chat error:", e);}
 
@@ -4888,7 +4922,7 @@
                             sku: s.part_number || full.sku || "", part_number: s.part_number || full.sku || "",
                             title: s.name || full.title || k, name: s.name || full.title || k,
                             image: s.image || full.image || "", handle: full.handle || "",
-                            redirect_url: s.redirect_url || s.search_url || (full.handle ? `https://genuinereplacementparts.com/products/${full.handle}` : ""),
+                            redirect_url: s.redirect_url || s.search_url || (full.handle ? `${ACTIVE_STORE_URL}/products/${full.handle}` : ""),
                             price: s.price || full.price || null, matched_part_type: s.matched_part_type || "",
                             source: s.source || "ai_suggestion", vendor: s.vendor || "", fit_note: s.fit_note || "",
                         });
@@ -4928,7 +4962,7 @@
             }
 
             /* ---------- add to cart (Shopify Ajax Cart API) ---------- */
-            const PF_STORE = "https://genuinereplacementparts.com";
+            const PF_STORE = ACTIVE_STORE_URL;
             async function pfxAddToCart(p, btn) {
                 const vid = pfxVariantId(p);
                 if (!vid) return;
@@ -5005,7 +5039,7 @@
                 const price = hasValidPrice
                     ? new Intl.NumberFormat("en-US", {style: "currency", currency: "USD"}).format(pv) : "";
 
-                let url = p.redirect_url || (p.handle ? `https://genuinereplacementparts.com/products/${p.handle}` : "");
+                let url = p.redirect_url || (p.handle ? `${ACTIVE_STORE_URL}/products/${p.handle}` : "");
                 if (url && typeof withPartfinderSource === "function") url = withPartfinderSource(url);
 
                 let badge;
@@ -5444,6 +5478,7 @@
                             part_number: pn, model_number: model,
                             part_brand: p.vendor || p.brand || "Unknown",
                             model_brand: (S.entities && S.entities.brand) || "Unknown",
+                            shop: ACTIVE_SHOP,
                         }),
                     });
                     const data = await res.json();

@@ -961,6 +961,7 @@ import logging
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
+from config import Config
 
 from flask import copy_current_request_context, has_request_context
 
@@ -1031,7 +1032,9 @@ def _generate_ai_suggestions_parallel(
 
     all_ai_suggestions: list = []
     with ThreadPoolExecutor(max_workers=max(len(part_types_to_search), 1)) as executor:
-        for pt_suggestions in executor.map(_run_one, part_types_to_search):
+        for pt_suggestions in executor.map(
+            Config.wrap_context(_run_one), part_types_to_search
+        ):
             all_ai_suggestions.extend(pt_suggestions)
     return all_ai_suggestions
 
@@ -1071,10 +1074,11 @@ def _enrich_while_ai_runs(
             if pt in products_by_part_type:
                 products_by_part_type[pt].append(p)
 
-    work = _enrich_and_resolve
-    if has_request_context():
-        # keep Flask session/request available inside the worker thread
-        work = copy_current_request_context(work)
+    work = Config.wrap_context(
+        copy_current_request_context(_enrich_and_resolve)
+        if has_request_context()
+        else _enrich_and_resolve
+    )
 
     with ThreadPoolExecutor(max_workers=1) as executor:
         future = executor.submit(work, unique_products)
@@ -1709,9 +1713,8 @@ def build_final_recommendations(
         why_fits = ai_reason_map.get(sku) or p.get("short_reason") or ""
 
         handle = p.get("handle") or ""
-        redirect_url = (
-            f"https://genuinereplacementparts.com/products/{handle}" if handle else ""
-        )
+        store_url = Config.get_shopify_config()["public_url"]
+        redirect_url = f"{store_url}/products/{handle}" if handle else ""
 
         img = p.get("image")
         if not img and isinstance(p.get("images"), list) and len(p.get("images")) > 0:
@@ -1860,8 +1863,9 @@ def build_final_recommendations(
                     f"Enriched with catalog image, price & redirect URL."
                 )
                 handle = hit.get("handle") or ""
+                store_url = Config.get_shopify_config()["public_url"]
                 redirect_url = (
-                    f"https://genuinereplacementparts.com/products/{handle}"
+                    f"{store_url}/products/{handle}"
                     if handle
                     else (s.get("search_url") or "")
                 )

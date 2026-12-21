@@ -54,7 +54,6 @@ EXCLUDED_PRODUCT_TYPES = ("Model", "NLA")
 
 # Shopify Admin GraphQL product search (live store data)
 SEARCH_SOURCE = "shopify"
-SHOPIFY_API_VERSION = (Config.API_VERSION or "2025-01").strip()
 SHOPIFY_TIMEOUT = 8
 # Optional extra Shopify search filter, e.g. "published_status:published"
 SHOPIFY_EXTRA_FILTER = ""
@@ -183,7 +182,8 @@ def _shopify_query_string(phrase: str) -> str:
 
 def _shopify_search_one(phrase: str) -> list[dict]:
     """Raises on any API / transport / GraphQL error (caller decides fallback)."""
-    url = f"https://{Config.SHOPIFY_STORE}/admin/api/{SHOPIFY_API_VERSION}/graphql.json"
+    cfg = Config.get_shopify_config()
+    url = f"https://{cfg['store']}/admin/api/{cfg['api_version']}/graphql.json"
     res = requests.post(
         url,
         json={
@@ -194,7 +194,7 @@ def _shopify_search_one(phrase: str) -> list[dict]:
             },
         },
         headers={
-            "X-Shopify-Access-Token": Config.ACCESS_TOKEN,
+            "X-Shopify-Access-Token": cfg["access_token"],
             "Content-Type": "application/json",
         },
         timeout=SHOPIFY_TIMEOUT,
@@ -252,7 +252,7 @@ def search_store_catalog(queries: list[str]) -> list[dict]:
         return []
 
     with ThreadPoolExecutor(max_workers=len(queries)) as pool:
-        per_query = list(pool.map(_search_one, queries))
+        per_query = list(pool.map(Config.wrap_context(_search_one), queries))
 
     merged: list[dict] = []
     seen: set[str] = set()
@@ -393,7 +393,9 @@ def _to_final_card(p: dict, item: str) -> dict:
         or "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/New_Project.png",
         "handle": handle,
         "redirect_url": (
-            f"https://genuinereplacementparts.com/products/{handle}" if handle else ""
+            f"{Config.get_shopify_config()['public_url']}/products/{handle}"
+            if handle
+            else ""
         ),
         "price": p.get("price"),
         "inventory_available": p.get("inventory_available", True),
@@ -628,7 +630,7 @@ def suggest_parts_without_model(
         return cards
 
     with ThreadPoolExecutor(max_workers=len(parts)) as pool:
-        results = list(pool.map(_one, parts))
+        results = list(pool.map(Config.wrap_context(_one), parts))
 
     out: list[dict] = []
     seen: set[str] = set()

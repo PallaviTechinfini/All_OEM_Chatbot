@@ -1880,7 +1880,7 @@ Return ONLY a valid JSON array of verified OEM parts:
             if full_prod:
                 handle = full_prod.get("handle") or full_prod.get("objectID") or ""
                 redirect_url = full_prod.get("redirect_url") or (
-                    f"https://genuinereplacementparts.com/products/{handle}"
+                    f"{Config.get_shopify_config()['public_url']}/products/{handle}"
                     if handle
                     else ""
                 )

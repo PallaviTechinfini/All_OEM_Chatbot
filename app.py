@@ -187,14 +187,10 @@ app.config.update(
 
 db.init_db()  # create tables on startup if they don't exist
 _CORS_ORIGINS = [
-    "https://spark236.myshopify.com",
     "https://3398-150-129-146-122.ngrok-free.app",
     "http://127.0.0.1:5000",
     "http://localhost:5000",
     "http://127.0.0.1:4040",
-    "https://genuinereplacementparts.com",
-    "https://www.genuinereplacementparts.com",
-    "https://grp-site.myshopify.com",
 ]
 for _shop_origin in Config.get_all_shopify_origins():
     if _shop_origin not in _CORS_ORIGINS:
@@ -256,11 +252,30 @@ def _attach_chat_state(inner):
         return inner
     if "memory" not in data and isinstance(session.get("memory"), dict):
         data["memory"] = session.get("memory")
-    active_cfg = Config.get_shopify_config()
-    data["shop"] = active_cfg["key"]
-    data["store_url"] = active_cfg["public_url"]
+    if Config.has_active_shop():
+        active_cfg = Config.get_shopify_config()
+        data["shop"] = active_cfg["key"]
+        data["store_url"] = active_cfg["public_url"]
     data["chat_state"] = _dump_chat_state()
     return jsonify(data), status_code
+
+
+def _require_active_shop():
+    """Return a 400 JSON response when no valid configured shop is active."""
+    if Config.has_active_shop():
+        return None
+    return (
+        jsonify(
+            {
+                "error": (
+                    "Shop is required to start chat. Open the assistant from a "
+                    "configured Shopify store (e.g. ?shop=spark or ?shop=minal)."
+                ),
+                "shop_required": True,
+            }
+        ),
+        400,
+    )
 
 
 def _resolve_request_shop_hint() -> str | None:
@@ -336,7 +351,10 @@ def setup_session() -> None:
     active_shop = Config.set_active_shop(shop_hint or session.get("shop_key"))
     if session.get("shop_key") and session.get("shop_key") != active_shop:
         session.pop("cart_id", None)
-    session["shop_key"] = active_shop
+    if active_shop:
+        session["shop_key"] = active_shop
+    else:
+        session.pop("shop_key", None)
 
     session["last_active"] = now.isoformat()
     session.permanent = True
@@ -2346,6 +2364,10 @@ def _scan_matches_prior_context(memory: dict, scanned: dict) -> bool:
 
 
 def _chat_core():
+    shop_err = _require_active_shop()
+    if shop_err:
+        return shop_err
+
     user_message: str = (request.json or {}).get("message", "").strip()
     selected_model: str = (request.json or {}).get(
         "model", "gpt-4o"
@@ -5510,6 +5532,9 @@ def chat():
     """Runs the normal chat pipeline (_chat_core) and, on the turn where the
     'no model number' flow decided to show the 'where to find your model
     number' help, adds a `model_help` payload so the UI can render it."""
+    shop_err = _require_active_shop()
+    if shop_err:
+        return shop_err
     inner = _chat_core()
     mem = session.get("memory")
     if not isinstance(mem, dict):
@@ -5683,6 +5708,9 @@ def chat_verified():
 
 @app.route("/debug/shopify-inspect", methods=["GET"])
 def shopify_inspect():
+    shop_err = _require_active_shop()
+    if shop_err:
+        return shop_err
     query = request.args.get("query", "thermostat").strip()
     sku = request.args.get("sku", "").strip()
     product_type = request.args.get("product_type", "").strip()
@@ -5816,6 +5844,9 @@ def shopify_inspect():
 
 @app.route("/check-compatibility", methods=["POST"])
 def check_compatibility():
+    shop_err = _require_active_shop()
+    if shop_err:
+        return shop_err
     data = request.json or {}
     p_num = str(data.get("part_number", "")).strip().upper()
     m_num = str(data.get("model_number", "")).strip().upper()
@@ -6057,6 +6088,9 @@ Return ONLY valid JSON, no markdown, no explanation:
 
 @app.route("/add-to-cart", methods=["POST"])
 def add_to_cart():
+    shop_err = _require_active_shop()
+    if shop_err:
+        return shop_err
     data = request.json or {}
     variant_id = data.get("variant_id")
     quantity = int(data.get("quantity", 1))

@@ -963,21 +963,20 @@
             sendMessage(`I need parts for my ${spoken}`);
         });
         const BASE_URL = {{BASE_URL | default ("") | tojson }};
-        const DEFAULT_SHOP = {{DEFAULT_SHOP | default ("grp") | tojson }};
+        const DEFAULT_SHOP = {{DEFAULT_SHOP | default ("") | tojson }};
         const SHOP_PUBLIC_URLS = {{SHOP_PUBLIC_URLS | default ({}) | tojson }};
         function resolveShopKey(hint) {
             const raw = String(hint || "").trim().toLowerCase();
             if (!raw) return "";
             if (raw.includes("spark236") || raw === "spark") return "spark";
             if (raw.includes("minal")) return "minal";
-            if (raw.includes("genuinereplacementparts") || raw.includes("grp-site") || raw === "grp") return "grp";
             return "";
         }
         function detectActiveShop() {
             const qp = new URLSearchParams(window.location.search).get("shop");
-            if (qp) return resolveShopKey(qp) || qp.trim().toLowerCase();
+            if (qp) return resolveShopKey(qp);
             if (window.Shopify && window.Shopify.shop) {
-                return resolveShopKey(window.Shopify.shop) || window.Shopify.shop;
+                return resolveShopKey(window.Shopify.shop);
             }
             const byHost = resolveShopKey(window.location.hostname);
             if (byHost) return byHost;
@@ -988,10 +987,12 @@
                     if (byRef) return byRef;
                 }
             } catch (_) {}
-            return DEFAULT_SHOP || "grp";
+            return resolveShopKey(DEFAULT_SHOP);
         }
         const ACTIVE_SHOP = detectActiveShop();
-        const ACTIVE_STORE_URL = (SHOP_PUBLIC_URLS[ACTIVE_SHOP] || "https://genuinereplacementparts.com").replace(/\/+$/, "");
+        const ACTIVE_STORE_URL = ACTIVE_SHOP
+            ? (SHOP_PUBLIC_URLS[ACTIVE_SHOP] || "").replace(/\/+$/, "")
+            : "";
         const SEEDED_MESSAGE = {{seeded_message | default ("") | tojson }};
         const PAGE_CONTEXT = {{page_context | default ({}) | tojson }};
         let pendingPageContext = Object.keys(PAGE_CONTEXT || {}).length ? PAGE_CONTEXT : null;
@@ -999,7 +1000,7 @@
         let _pfRatingShown = false;
         let _pfRatingTimer = null;
         const PF_RATING_DELAY_MS = 5000;
-        const PF_SUPPORT_URL = `${ACTIVE_STORE_URL}/pages/contact`;
+        const PF_SUPPORT_URL = ACTIVE_STORE_URL ? `${ACTIVE_STORE_URL}/pages/contact` : "#";
 
         /* ========================= THEME TOGGLE ========================= */
         const themeToggle = document.getElementById("theme-toggle");
@@ -1225,6 +1226,15 @@
         /* Focus input field on page load if popup is open */
         document.addEventListener("DOMContentLoaded", () => {
             const inp = document.getElementById("chat-input");
+            if (!ACTIVE_SHOP) {
+                if (inp) {
+                    inp.disabled = true;
+                    inp.placeholder = "Shop required — open via your Shopify store (?shop=spark or ?shop=minal)";
+                }
+                const sb = document.getElementById("send-btn");
+                if (sb) sb.disabled = true;
+                return;
+            }
             if (inp) setTimeout(() => inp.focus({preventScroll: true}), 150);
         });
 
@@ -1413,8 +1423,10 @@
             scrollToBottom();
         }
 
-        if (Object.keys(PAGE_CONTEXT || {}).length) pfAskPageContext();
-        else if (seedMsg) pfStartSeed();
+        if (ACTIVE_SHOP) {
+            if (Object.keys(PAGE_CONTEXT || {}).length) pfAskPageContext();
+            else if (seedMsg) pfStartSeed();
+        }
 
 
 
@@ -1775,6 +1787,12 @@
         }
         /* ========================= SEND MESSAGE ========================= */
         async function sendMessage(text = null, answersPayload = null) {
+            if (!ACTIVE_SHOP) {
+                if (typeof addMessage === "function") {
+                    addMessage("assistant", "Shop is required before starting chat. Open this assistant from a configured Shopify store (?shop=spark or ?shop=minal).");
+                }
+                return;
+            }
             const message = text || chatInput.value.trim();
             if (!message || isTyping) return;
             pfDropCtxCard();
@@ -4994,7 +5012,7 @@
                     setTimeout(() => {btn.disabled = false; btn.textContent = label; msg.remove();}, 4000);
                 };
 
-                const onStore = /(^|\.)genuinereplacementparts\.com$|\.myshopify\.com$/.test(location.hostname);
+                const onStore = /\.myshopify\.com$/.test(location.hostname) || (PF_STORE && location.hostname === new URL(PF_STORE).hostname);
                 if (!onStore) {   // widget hosted elsewhere (e.g. ngrok): permalink adds the part and opens the store cart page
                     //const url = `${PF_STORE}/cart/${vid}:1?storefront=true`;
                     const url = `${PF_STORE}/cart/add?id=${vid}&quantity=1&return_to=${encodeURIComponent("/cart?pf_cart")}`;

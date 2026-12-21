@@ -1400,13 +1400,12 @@ def execute_product_search(
         ).get(_norm_sku(model_number))
 
         if cached_parts:
-            # NEW PATH: model's parts list was already resolved once (see
-            # algolia.get_parts_for_model). Filter it locally by part_type —
-            # no Algolia round-trip at all for this turn.
+            # Filter the cached Shopify model->parts list locally by part_type
+            # so this turn avoids per-part-type Shopify queries.
             logger.info(
                 f"Using cached model→parts list for model={model_number} "
                 f"({len(cached_parts)} parts) — filtering locally by "
-                f"part_types={part_types} instead of querying Algolia"
+                f"part_types={part_types} instead of querying Shopify per type"
             )
             seen: set = set()
             unique_products: list = []
@@ -1477,7 +1476,7 @@ def execute_product_search(
         for pt in part_types:
             hits = search_parts_by_model_and_type(model_number, pt)
             logger.info(
-                f"Algolia lookup for part_type='{pt}' (model={model_number}) → "
+                f"Shopify lookup for part_type='{pt}' (model={model_number}) → "
                 f"{len(hits)} hit(s): {[h.get('sku') for h in hits]}"
             )
             for p in hits:
@@ -1917,7 +1916,7 @@ def build_final_recommendations(
 
         # Case: SKU not found in local catalog — verify AI web search result context
         logger.info(
-            f"   ↳ [STEP 2: NO ALGOLIA SKU HIT] SKU '{pnum}' not in local catalog."
+            f"   ↳ [STEP 2: NO CATALOG SKU HIT] SKU '{pnum}' not in Shopify catalog."
         )
         search_url_str = str(s.get("search_url") or "").upper()
         short_reason_str = str(s.get("short_reason") or "").upper()

@@ -2443,7 +2443,7 @@ def _chat_core():
         for p in products or []:
             combined_products.append(
                 {
-                    "source": "algolia",
+                    "source": "shopify",
                     "product_id": p.get("objectID") or p.get("id"),
                     "title": p.get("title"),
                     "sku": p.get("sku"),
@@ -2490,7 +2490,7 @@ def _chat_core():
             db.save_products(
                 session_id=session_id,
                 message_id=msg_id,
-                algolia_products=products,
+                catalog_products=products,
                 ai_suggestions=ai_suggestions,
             )
             session["last_message_id"] = msg_id
@@ -3504,7 +3504,7 @@ def _chat_core():
             and _looks_like_bare_identifier
         ):
             logger.info(
-                "Direct-to-Algolia short-circuit triggered "
+                "Direct-to-Shopify short-circuit triggered "
                 f"(part_number={_entities_now.get('part_number')}, "
                 f"model_number={_entities_now.get('model_number')}, "
                 f"part_type={_part_types_now}) — skipping AI intent/entity detection."
@@ -5677,13 +5677,12 @@ def chat_verified():
 
 
 # ===========================================================================
-# ALGOLIA DIAGNOSTIC ROUTE
+# SHOPIFY DIAGNOSTIC ROUTE
 # ===========================================================================
 
 
-@app.route("/debug/algolia-inspect", methods=["GET"])
 @app.route("/debug/shopify-inspect", methods=["GET"])
-def algolia_inspect():
+def shopify_inspect():
     query = request.args.get("query", "thermostat").strip()
     sku = request.args.get("sku", "").strip()
     product_type = request.args.get("product_type", "").strip()

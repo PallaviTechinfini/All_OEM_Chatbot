@@ -1009,17 +1009,17 @@ def save_message(
 # ---------------------------------------------------------------------------
 # Save Products
 # ---------------------------------------------------------------------------
-def save_products(session_id, message_id, algolia_products, ai_suggestions):
+def save_products(session_id, message_id, catalog_products, ai_suggestions):
     now = _now()
     rows = []
 
-    for p in algolia_products:
+    for p in catalog_products:
         rows.append(
             (
                 session_id,
                 message_id,
                 now,
-                "algolia",
+                "shopify",
                 p.get("objectID") or p.get("id"),
                 p.get("title"),
                 p.get("sku"),

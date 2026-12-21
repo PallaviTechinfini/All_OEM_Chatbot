@@ -2038,9 +2038,6 @@ def verify_with_shopify(detected: dict) -> dict:
     return verified
 
 
-verify_with_algolia = verify_with_shopify  # compatibility alias
-
-
 _model_part_skus_cache: dict[str, tuple[bool, set[str]]] = {}
 
 
@@ -2133,7 +2130,7 @@ def inspect_shopify_catalog(
     product_type: str = "",
     limit: int = 10,
 ) -> list[dict]:
-    """Diagnostic helper for /debug/algolia-inspect (backed by Shopify Admin GraphQL)."""
+    """Diagnostic helper for /debug/shopify-inspect (backed by Shopify Admin GraphQL)."""
     if sku:
         q_esc = _clean_query_term(sku)
         return _query_variants_shopify(f'sku:"{q_esc}"', first=5)

@@ -1123,6 +1123,8 @@
         let isTyping = false;
         let chatMemory = null;
         let chatState = null;
+        let _pendingFreshSession = false;
+        let _resetInFlight = null;
         let selectedModel = "gpt-4o";
 
         const modelSelector = document.getElementById("model-selector");
@@ -1801,6 +1803,9 @@
             }
             const message = text || chatInput.value.trim();
             if (!message || isTyping) return;
+            if (_resetInFlight) {
+                try { await _resetInFlight; } catch (_) { }
+            }
             pfDropCtxCard();
 
             chatSection.setAttribute("data-started", "1");
@@ -1858,10 +1863,12 @@
             const localSessionToken = _activeSessionToken;
 
             try {
+                const isResetTurn = _pendingFreshSession;
                 const body = {
                     message,
                     memory: chatMemory,
                     chat_state: chatState,
+                    reset_session: isResetTurn,
                     shop: ACTIVE_SHOP,
                     model: selectedModel,
                     browser_id: getBrowserId(),
@@ -1884,6 +1891,7 @@
                 if (localSessionToken !== _activeSessionToken) return;
 
                 const data = await response.json();
+                if (response.ok) _pendingFreshSession = false;
                 pendingPageContext = null;
                 const _t1 = performance.now();
 
@@ -4399,19 +4407,32 @@
         }
         /* ========================= RESET CHAT / CLEAR ALL ========================= */
         async function resetSession() {
-            _activeSessionToken++;
+            const mySessionToken = ++_activeSessionToken;
+            _pendingFreshSession = true;
             chatState = null;
             chatMemory = null;
+            pendingPageContext = null;
+            if (typeof window.pfResetState === "function") window.pfResetState();
             const resetUrl = ACTIVE_SHOP
                 ? `${BASE_URL}/reset-session?shop=${encodeURIComponent(ACTIVE_SHOP)}`
                 : `${BASE_URL}/reset-session`;
-            const resetPromise = fetch(resetUrl, {
-                method: "POST",
-                credentials: "include",
-                headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({shop: ACTIVE_SHOP || ""})
-            })
-                .catch(e => console.error("Reset session API error:", e));
+            const resetPromise = (async () => {
+                try {
+                    const res = await fetch(resetUrl, {
+                        method: "POST",
+                        credentials: "include",
+                        headers: {"Content-Type": "application/json"},
+                        body: JSON.stringify({shop: ACTIVE_SHOP || ""})
+                    });
+                    const resData = await res.json().catch(() => null);
+                    if (mySessionToken === _activeSessionToken && res.ok && resData && resData.chat_state) {
+                        chatState = resData.chat_state;
+                    }
+                } catch (e) {
+                    console.error("Reset session API error:", e);
+                }
+            })();
+            _resetInFlight = resetPromise;
             if (chatInput) chatInput.disabled = true;
             if (sendBtn) sendBtn.disabled = true;
             try {_guideAbort.abort();} catch (e) { }
@@ -4522,7 +4543,11 @@
             if (clearAllBtn) clearAllBtn.style.setProperty("display", "none", "important");
 
             resetUrlToRoot();
-            await resetPromise;
+            try {
+                await resetPromise;
+            } finally {
+                if (_resetInFlight === resetPromise) _resetInFlight = null;
+            }
             if (chatInput) {chatInput.disabled = false; chatInput.focus();}
 
         }
@@ -4806,12 +4831,13 @@
             function resetState() {
                 S.model = ""; S.source = ""; S.pendingSource = null; S.bubbleOverride = null;
                 S.entities = {}; S.items = []; S.causes = []; S.compat = {}; S.altModel = ""; S.openCause = 0;
-                S.preview = [];
+                S.preview = []; S.mismatch = null;
                 const _cc = document.getElementById("pf-chat-causes"); if (_cc) _cc.remove();
                 const box = $("pfx-appliance");
                 if (box) box.hidden = true;
                 closeModal();
             }
+            window.pfResetState = resetState;
 
             /* ---------- 1. user bubble + model source ---------- */
             const _addMessage = window.addMessage;

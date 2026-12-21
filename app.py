@@ -310,12 +310,36 @@ def _resolve_request_shop_hint() -> str | None:
 @app.before_request
 def setup_session() -> None:
     now = datetime.now(timezone.utc)
+    payload = (
+        request.get_json(silent=True)
+        if request.method in ("POST", "PUT", "PATCH")
+        else None
+    )
+
+    # Guarantee a clean session when the client explicitly flags a post-reset turn,
+    # even if the browser retained a stale session cookie across proxy/iframe layers.
+    forced_reset = isinstance(payload, dict) and payload.get("reset_session") is True
+    if forced_reset:
+        hint_shop = _resolve_request_shop_hint() or session.get("shop_key")
+        session.clear()
+        raw_state = payload.get("chat_state")
+        restored = _load_chat_state(raw_state) if raw_state else None
+        if restored and restored.get("session_id"):
+            for key in _CHAT_STATE_KEYS:
+                if key in restored and restored[key] is not None:
+                    session[key] = restored[key]
+        else:
+            session["session_id"] = str(uuid.uuid4())
+            session["memory"] = copy.deepcopy(DEFAULT_MEMORY)
+        if hint_shop and "shop_key" not in session:
+            resolved_hint = Config.resolve_shop_key(hint_shop)
+            if resolved_hint:
+                session["shop_key"] = resolved_hint
 
     # Restore signed chat_state when the browser did not return a session cookie
     # (e.g., third-party cookie blocking, Safari/Incognito, or plain HTTP).
     if "session_id" not in session and request.method in ("POST", "PUT", "PATCH"):
         raw_state = None
-        payload = request.get_json(silent=True)
         if isinstance(payload, dict):
             raw_state = payload.get("chat_state")
         if not raw_state:
@@ -358,9 +382,10 @@ def setup_session() -> None:
     else:
         session.pop("shop_key", None)
 
-    if is_new_session and not request.path.startswith("/static/"):
+    if (is_new_session or forced_reset) and not request.path.startswith("/static/"):
+        label = "Session started" if is_new_session else "Session reset on chat"
         logger.info(
-            f"Session started: {session['session_id']} | shop={_shop_log_label(active_shop)}"
+            f"{label}: {session['session_id']} | shop={_shop_log_label(active_shop)}"
         )
 
     session["last_active"] = now.isoformat()
@@ -6189,7 +6214,9 @@ def reset_session():
     logger.info(
         f"Session reset: {session['session_id']} | shop={_shop_log_label(active_shop)}"
     )
-    return jsonify({"ok": True, "memory": session["memory"], "shop": active_shop})
+    return _attach_chat_state(
+        (jsonify({"ok": True, "memory": session["memory"], "shop": active_shop}), 200)
+    )
 
 # # ===========================================================================
 # # ANALYTICS PAGE + API

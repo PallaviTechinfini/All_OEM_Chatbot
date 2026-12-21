@@ -66,6 +66,7 @@ from shopify_service import (
     get_model_appliance,
     get_model_brand,
     get_part_page_info,
+    get_shop_display_name,
     _norm_sku,
     check_part_model_compatibility,
     search_by_part_number,
@@ -255,6 +256,7 @@ def _attach_chat_state(inner):
         active_cfg = Config.get_shopify_config()
         data["shop"] = active_cfg["key"]
         data["store_url"] = active_cfg["public_url"]
+        data["shop_name"] = get_shop_display_name()
     data["chat_state"] = _dump_chat_state()
     return jsonify(data), status_code
 
@@ -341,7 +343,8 @@ def setup_session() -> None:
             )
             session.clear()
 
-    if "session_id" not in session:
+    is_new_session = "session_id" not in session
+    if is_new_session:
         session["session_id"] = str(uuid.uuid4())
     if "memory" not in session:
         session["memory"] = copy.deepcopy(DEFAULT_MEMORY)
@@ -355,8 +358,25 @@ def setup_session() -> None:
     else:
         session.pop("shop_key", None)
 
+    if is_new_session and not request.path.startswith("/static/"):
+        logger.info(
+            f"Session started: {session['session_id']} | shop={_shop_log_label(active_shop)}"
+        )
+
     session["last_active"] = now.isoformat()
     session.permanent = True
+
+
+def _shop_log_label(active_shop: str | None = None) -> str:
+    """Format the active shop key and display name for session logs."""
+    key = active_shop if active_shop is not None else Config.get_active_shop_key()
+    if not key:
+        return "none"
+    if Config.has_active_shop(key):
+        shop_name = get_shop_display_name(key)
+        if shop_name and shop_name.lower() != key.lower():
+            return f"{key} ({shop_name})"
+    return key
 
 
 # ---------------------------------------------------------------------------
@@ -368,6 +388,7 @@ def home():
         "ai_assistant/index.html",
         BASE_URL=BASE_URL,
         DEFAULT_SHOP=Config.get_active_shop_key(),
+        ACTIVE_SHOP_NAME=(get_shop_display_name() if Config.has_active_shop() else ""),
         SHOP_PUBLIC_URLS=Config.get_public_shop_urls(),
     )
 
@@ -452,6 +473,7 @@ def partfinder_page(raw_text=None):
         hide_pricing=hide_pricing,
         page_context=page_context,
         DEFAULT_SHOP=Config.get_active_shop_key(),
+        ACTIVE_SHOP_NAME=(get_shop_display_name() if Config.has_active_shop() else ""),
         SHOP_PUBLIC_URLS=Config.get_public_shop_urls(),
     )
 
@@ -462,6 +484,7 @@ def compatibility_page():
         "ai_assistant/compatibility.html",
         BASE_URL=BASE_URL,
         DEFAULT_SHOP=Config.get_active_shop_key(),
+        ACTIVE_SHOP_NAME=(get_shop_display_name() if Config.has_active_shop() else ""),
         SHOP_PUBLIC_URLS=Config.get_public_shop_urls(),
     )
 
@@ -6156,12 +6179,17 @@ def rate_chat():
 
 @app.route("/reset-session", methods=["POST"])
 def reset_session():
+    active_shop = Config.get_active_shop_key()
     session.clear()
     session["session_id"] = str(uuid.uuid4())
     session["memory"] = copy.deepcopy(DEFAULT_MEMORY)
+    if active_shop:
+        session["shop_key"] = active_shop
     session.modified = True
-    logger.info(f"Session reset: {session['session_id']}")
-    return jsonify({"ok": True, "memory": session["memory"]})
+    logger.info(
+        f"Session reset: {session['session_id']} | shop={_shop_log_label(active_shop)}"
+    )
+    return jsonify({"ok": True, "memory": session["memory"], "shop": active_shop})
 
 # # ===========================================================================
 # # ANALYTICS PAGE + API

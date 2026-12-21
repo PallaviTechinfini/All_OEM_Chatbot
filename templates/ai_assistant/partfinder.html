@@ -185,7 +185,7 @@
                     <div class="pf-bar__id">
                         <h2>Part Finder</h2>
                         <div class="pf-status" id="pf-status"><i></i><span>GENUINE PARTS</span></div>
-                        <p class="pf-bar__sub">Genuine Replacement Parts</p>
+                        <p class="pf-bar__sub" id="pf-bar-sub">{{ ACTIVE_SHOP_NAME or '' }}</p>
                     </div>
                     <div class="header-right pf-bar__act">
                         <!-- Existing model selector is retained so model selection functionality is unchanged. -->
@@ -990,9 +990,15 @@
             return resolveShopKey(DEFAULT_SHOP);
         }
         const ACTIVE_SHOP = detectActiveShop();
+        const ACTIVE_SHOP_NAME = {{ACTIVE_SHOP_NAME | default ("") | tojson }};
         const ACTIVE_STORE_URL = ACTIVE_SHOP
             ? (SHOP_PUBLIC_URLS[ACTIVE_SHOP] || "").replace(/\/+$/, "")
             : "";
+        (function syncHeaderShopName(name) {
+            const sub = document.getElementById("pf-bar-sub");
+            if (sub && name) sub.textContent = name;
+            else if (sub && !sub.textContent.trim() && ACTIVE_SHOP) sub.textContent = ACTIVE_SHOP;
+        })(ACTIVE_SHOP_NAME);
         const SEEDED_MESSAGE = {{seeded_message | default ("") | tojson }};
         const PAGE_CONTEXT = {{page_context | default ({}) | tojson }};
         let pendingPageContext = Object.keys(PAGE_CONTEXT || {}).length ? PAGE_CONTEXT : null;
@@ -1886,6 +1892,10 @@
                 console.log("data:", data);
                 chatMemory = data.memory;
                 if (data && data.chat_state) chatState = data.chat_state;
+                if (data && data.shop_name) {
+                    const sub = document.getElementById("pf-bar-sub");
+                    if (sub) sub.textContent = data.shop_name;
+                }
 
                 if (!data) return;
 
@@ -4392,7 +4402,15 @@
             _activeSessionToken++;
             chatState = null;
             chatMemory = null;
-            const resetPromise = fetch(`${BASE_URL}/reset-session`, {method: "POST", credentials: "include"})
+            const resetUrl = ACTIVE_SHOP
+                ? `${BASE_URL}/reset-session?shop=${encodeURIComponent(ACTIVE_SHOP)}`
+                : `${BASE_URL}/reset-session`;
+            const resetPromise = fetch(resetUrl, {
+                method: "POST",
+                credentials: "include",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({shop: ACTIVE_SHOP || ""})
+            })
                 .catch(e => console.error("Reset session API error:", e));
             if (chatInput) chatInput.disabled = true;
             if (sendBtn) sendBtn.disabled = true;
@@ -5137,9 +5155,9 @@
                     vw.addEventListener("auxclick", (e) => {if (e.button === 1) trackViewDetails(pid);});
                 }
 
-                // whole card opens the product page (same ?pf link as "View details").
-                // AI suggestions are skipped: their button is "Ask us to confirm the fit".
-                if (url && st !== "ai") {
+                // whole card opens the store product page when a store URL exists;
+                // interactive buttons ("Ask us to confirm the fit", copy, Add to cart) keep their own action.
+                if (url) {
                     const pidCard = pn || p.objectID || p.product_id || p.handle || "";
                     card.style.cursor = "pointer";
                     card.addEventListener("click", (e) => {

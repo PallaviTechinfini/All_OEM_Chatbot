@@ -9,6 +9,7 @@ import logging
 import re
 import threading
 import time
+from contextvars import copy_context
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests
 from requests.adapters import HTTPAdapter
@@ -16,9 +17,13 @@ from config import Config
 
 logger = logging.getLogger(__name__)
 
-SHOPIFY_STORE = Config.SHOPIFY_STORE
-STOREFRONT_TOKEN = Config.STOREFRONT_ACCESS_TOKEN
-SHOPIFY_API_VERSION = (Config.API_VERSION or "2025-01").strip()
+
+def _shop_cfg() -> dict:
+    return Config.get_shopify_config()
+
+
+def _shop_cache_key(key: str) -> tuple[str, str]:
+    return (Config.get_active_shop_key(), key)
 
 
 # ===========================================================================
@@ -34,10 +39,12 @@ def lookup_shopify_orders_graphql(customer_email: str) -> dict:
     import requests
 
     try:
-        admin_token = Config.ACCESS_TOKEN
-        store = Config.SHOPIFY_STORE
+        cfg = _shop_cfg()
+        admin_token = cfg["access_token"]
+        store = cfg["store"]
+        api_version = cfg["api_version"]
 
-        url = f"https://{store}/admin/api/{SHOPIFY_API_VERSION}/graphql.json"
+        url = f"https://{store}/admin/api/{api_version}/graphql.json"
 
         user_email = (customer_email or "").strip().lower()
 
@@ -287,10 +294,11 @@ def format_order_response(result: dict, customer_name: str) -> str:
 
 
 def _shopify_graphql(query: str) -> dict:
-    url = f"https://{SHOPIFY_STORE}/api/{SHOPIFY_API_VERSION}/graphql.json"
+    cfg = _shop_cfg()
+    url = f"https://{cfg['store']}/api/{cfg['api_version']}/graphql.json"
     headers = {
         "Content-Type": "application/json",
-        "X-Shopify-Storefront-Access-Token": STOREFRONT_TOKEN,
+        "X-Shopify-Storefront-Access-Token": cfg["storefront_token"],
     }
     res = requests.post(url, json={"query": query}, headers=headers)
     return res.json()
@@ -328,11 +336,12 @@ def fetch_substitute_values(variant_ids: list, keys: tuple) -> dict:
       }
     }"""
     try:
+        cfg = _shop_cfg()
         res = requests.post(
-            f"https://{Config.SHOPIFY_STORE}/admin/api/{SHOPIFY_API_VERSION}/graphql.json",
+            f"https://{cfg['store']}/admin/api/{cfg['api_version']}/graphql.json",
             json={"query": query, "variables": {"ids": ids}},
             headers={
-                "X-Shopify-Access-Token": Config.ACCESS_TOKEN,
+                "X-Shopify-Access-Token": cfg["access_token"],
                 "Content-Type": "application/json",
             },
             timeout=8,
@@ -376,9 +385,15 @@ SUBSTITUTE_META_KEYS = ("substitute_parts",)
 _thread_local = threading.local()
 
 
-def _get_shopify_session() -> requests.Session:
-    """Thread-local keep-alive Session so Shopify HTTPS/TLS connections are reused."""
-    sess = getattr(_thread_local, "shopify_session", None)
+def _get_shopify_session(shop_cfg: dict | None = None) -> requests.Session:
+    """Thread-local keep-alive Session per Shopify store so TLS connections are reused."""
+    cfg = shop_cfg or _shop_cfg()
+    store_key = cfg["key"]
+    sessions = getattr(_thread_local, "shopify_sessions", None)
+    if sessions is None:
+        sessions = {}
+        _thread_local.shopify_sessions = sessions
+    sess = sessions.get(store_key)
     if sess is None:
         sess = requests.Session()
         adapter = HTTPAdapter(pool_connections=16, pool_maxsize=16)
@@ -386,18 +401,19 @@ def _get_shopify_session() -> requests.Session:
         sess.mount("http://", adapter)
         sess.headers.update(
             {
-                "X-Shopify-Access-Token": Config.ACCESS_TOKEN or "",
+                "X-Shopify-Access-Token": cfg.get("access_token") or "",
                 "Content-Type": "application/json",
             }
         )
-        _thread_local.shopify_session = sess
+        sessions[store_key] = sess
     return sess
 
 
 def _admin_graphql(query: str, variables: dict | None = None, timeout: int = 10) -> dict:
     """Execute a Shopify Admin GraphQL query using keep-alive pooling and throttle retry."""
-    url = f"https://{Config.SHOPIFY_STORE}/admin/api/{SHOPIFY_API_VERSION}/graphql.json"
-    sess = _get_shopify_session()
+    cfg = _shop_cfg()
+    url = f"https://{cfg['store']}/admin/api/{cfg['api_version']}/graphql.json"
+    sess = _get_shopify_session(cfg)
     payload = {"query": query, "variables": variables or {}}
     for attempt in range(3):
         res = sess.post(url, json=payload, timeout=timeout)
@@ -608,7 +624,7 @@ def _variant_to_item(n: dict) -> dict:
         "title": prod.get("title"),
         "handle": handle,
         "product_url": (
-            f"https://genuinereplacementparts.com/products/{handle}" if handle else ""
+            f"{_shop_cfg()['public_url']}/products/{handle}" if handle else ""
         ),
         "image": img,
         "images": images,
@@ -1152,12 +1168,13 @@ def search_part_variants_fast(part_number: str) -> list[dict]:
     key = _norm_sku(part_number)
     if not key:
         return []
+    ck = _shop_cache_key(key)
     now = time.time()
     with _part_hits_lock:
-        entry = _dup_variants_cache.get(key)
+        entry = _dup_variants_cache.get(ck)
         if entry and now - entry[0] < _PART_HITS_TTL:
             return entry[1]
-        full_entry = _part_hits_cache.get(key)
+        full_entry = _part_hits_cache.get(ck)
         if full_entry and now - full_entry[0] < _PART_HITS_TTL:
             return full_entry[1]
     return search_by_part_number(part_number)
@@ -1179,9 +1196,10 @@ def search_by_part_number(part_number: str) -> list[dict]:
     if not q_esc:
         return []
     key = _norm_sku(part_num_clean)
+    ck = _shop_cache_key(key)
     now = time.time()
     with _part_hits_lock:
-        cached = _part_hits_cache.get(key)
+        cached = _part_hits_cache.get(ck)
         if cached and now - cached[0] < _PART_HITS_TTL:
             return cached[1]
 
@@ -1240,8 +1258,8 @@ def search_by_part_number(part_number: str) -> list[dict]:
 
     if hits:
         with _part_hits_lock:
-            _part_hits_cache[key] = (time.time(), hits)
-            _dup_variants_cache[key] = (time.time(), hits)
+            _part_hits_cache[ck] = (time.time(), hits)
+            _dup_variants_cache[ck] = (time.time(), hits)
     return hits
 
 
@@ -1259,10 +1277,11 @@ def search_by_model_number(model_number: str) -> list[dict]:
     if not q_esc:
         return []
     target = _norm_sku(model_clean)
+    ck = _shop_cache_key(target)
 
     now = time.time()
     with _model_hits_lock:
-        cached = _model_hits_cache.get(target)
+        cached = _model_hits_cache.get(ck)
         if cached and now - cached[0] < _MODEL_HITS_TTL:
             return cached[1]
 
@@ -1284,7 +1303,7 @@ def search_by_model_number(model_number: str) -> list[dict]:
 
     if res:
         with _model_hits_lock:
-            _model_hits_cache[target] = (time.time(), res)
+            _model_hits_cache[ck] = (time.time(), res)
     return res
 
 
@@ -1312,10 +1331,11 @@ def get_model_page_info(model_number: str) -> dict | None:
     key = _norm_sku(model_number)
     if not key:
         return None
-    cached = _model_page_cache.get(key)
+    ck = _shop_cache_key(key)
+    cached = _model_page_cache.get(ck)
     if cached is not None:
         return cached
-    if time.time() - _model_page_miss.get(key, 0.0) < _MODEL_PAGE_MISS_TTL:
+    if time.time() - _model_page_miss.get(ck, 0.0) < _MODEL_PAGE_MISS_TTL:
         return None
 
     try:
@@ -1325,7 +1345,7 @@ def get_model_page_info(model_number: str) -> dict | None:
         return None
 
     if not hits:
-        _model_page_miss[key] = time.time()
+        _model_page_miss[ck] = time.time()
         logger.info(f"get_model_page_info: no Model page found for {model_number}")
         return None
 
@@ -1335,7 +1355,7 @@ def get_model_page_info(model_number: str) -> dict | None:
     subcate = next((_subcate_from_hit(h) for h in hits if _subcate_from_hit(h)), "")
     appliance = subcate.split("|")[0].strip().lower() if subcate else ""
     info = {"vendor": vendor, "appliance": appliance}
-    _model_page_cache[key] = info
+    _model_page_cache[ck] = info
     logger.info(
         f"get_model_page_info: model={model_number} -> vendor='{vendor}' subcate='{subcate}' appliance='{appliance}'"
     )
@@ -1362,7 +1382,8 @@ def get_part_page_info(part_number: str) -> dict | None:
     key = _norm_sku(part_number)
     if not key:
         return None
-    cached = _part_page_cache.get(key)
+    ck = _shop_cache_key(key)
+    cached = _part_page_cache.get(ck)
     if cached is not None:
         return cached
 
@@ -1387,7 +1408,7 @@ def get_part_page_info(part_number: str) -> dict | None:
         "part_type": _pt,
         "title": str(hit.get("title") or "").strip(),
     }
-    _part_page_cache[key] = info
+    _part_page_cache[ck] = info
     logger.info(
         f"get_part_page_info: part={part_number} -> vendor='{info['vendor']}' "
         f"subcate='{subcate}' appliance='{info['appliance']}'"
@@ -1524,7 +1545,7 @@ def _lookup_skus_shopify(sku_batch: list[str], *, real_only: bool = True) -> dic
             now = time.time()
             with _part_hits_lock:
                 for kn, vlist in by_sku_real.items():
-                    _dup_variants_cache[kn] = (now, vlist)
+                    _dup_variants_cache[_shop_cache_key(kn)] = (now, vlist)
         for k, v in copy_found.items():
             real_found.setdefault(k, v)
         return real_found
@@ -1662,7 +1683,8 @@ def get_parts_for_model(model_number: str, batch_size: int = 20) -> list[dict]:
     else:
         with ThreadPoolExecutor(max_workers=5) as pool:
             for chunk_res in pool.map(
-                lambda c: _lookup_skus_shopify(c, real_only=True), chunks
+                Config.wrap_context(lambda c: _lookup_skus_shopify(c, real_only=True)),
+                chunks,
             ):
                 found_map.update(chunk_res)
 
@@ -1673,7 +1695,8 @@ def get_parts_for_model(model_number: str, batch_size: int = 20) -> list[dict]:
         miss_chunks = _chunk_skus_by_query_budget(missing, max_items=10)
         with ThreadPoolExecutor(max_workers=4) as pool:
             for chunk_res in pool.map(
-                lambda c: _lookup_skus_shopify(c, real_only=False), miss_chunks
+                Config.wrap_context(lambda c: _lookup_skus_shopify(c, real_only=False)),
+                miss_chunks,
             ):
                 found_map.update(chunk_res)
 
@@ -1728,7 +1751,7 @@ def get_cached_parts_for_model(model_number: str) -> list[dict] | None:
     """Non-blocking peek of the process-wide model->parts cache."""
     if not model_number:
         return None
-    key = _norm_sku(model_number)
+    key = _shop_cache_key(_norm_sku(model_number))
     with _model_parts_cache_guard:
         return _model_parts_cache.get(key)
 
@@ -1737,7 +1760,7 @@ def get_parts_for_model_blocking(model_number: str) -> list[dict]:
     """Cache-or-fetch model parts from Shopify, coalescing concurrent callers."""
     if not model_number:
         return []
-    key = _norm_sku(model_number)
+    key = _shop_cache_key(_norm_sku(model_number))
 
     with _model_parts_cache_guard:
         cached = _model_parts_cache.get(key)
@@ -1764,7 +1787,7 @@ def prefetch_parts_for_model(model_number: str) -> None:
     """Background warm of the process-wide model->parts cache."""
     if not model_number:
         return
-    key = _norm_sku(model_number)
+    key = _shop_cache_key(_norm_sku(model_number))
 
     with _model_parts_cache_guard:
         if key in _model_parts_cache:
@@ -1774,10 +1797,17 @@ def prefetch_parts_for_model(model_number: str) -> None:
     if lock.locked():
         return
 
+    ctx = copy_context()
+
     def _worker():
         get_parts_for_model_blocking(model_number)
 
-    threading.Thread(target=_worker, daemon=True, name=f"prefetch-parts-{key}").start()
+    threading.Thread(
+        target=ctx.run,
+        args=(_worker,),
+        daemon=True,
+        name=f"prefetch-parts-{key[0]}-{key[1]}",
+    ).start()
 
 
 def search_parts_by_model_and_type(model_number: str, part_type: str) -> list[dict]:
@@ -1849,7 +1879,7 @@ def get_sample_model_numbers(
     want = (appliance or "").strip().lower()
     brand_clean = (brand or "").strip().lower()
     prefix_clean = (prefix or "").strip().upper()
-    cache_key = (want, brand_clean, prefix_clean)
+    cache_key = (Config.get_active_shop_key(), want, brand_clean, prefix_clean)
     cached = _sample_models_cache.get(cache_key)
     if cached and time.time() - cached[0] < _SAMPLE_MODELS_TTL:
         return cached[1]
@@ -1919,7 +1949,7 @@ def verify_with_shopify(detected: dict) -> dict:
         subcate = _subcate_from_hit(hit)
         appliance = subcate.split("|")[0].strip().lower() if subcate else ""
         _model_page_cache.setdefault(
-            val_norm, {"vendor": vendor, "appliance": appliance}
+            _shop_cache_key(val_norm), {"vendor": vendor, "appliance": appliance}
         )
 
     def _lookup(field_value):
@@ -1946,10 +1976,13 @@ def verify_with_shopify(detected: dict) -> dict:
         # 2. Parallel loose variant + Model product search (for separator variants)
         with ThreadPoolExecutor(max_workers=2) as sub_pool:
             f_loose = sub_pool.submit(
-                _query_variants_shopify, q_esc, 15, gql=_LIGHT_VARIANT_QUERY
+                Config.wrap_context(_query_variants_shopify),
+                q_esc,
+                15,
+                gql=_LIGHT_VARIANT_QUERY,
             )
             f_model = sub_pool.submit(
-                _query_products_shopify,
+                Config.wrap_context(_query_products_shopify),
                 f'{q_esc} product_type:"Model" status:active',
                 10,
                 gql=_LIGHT_PRODUCT_QUERY,
@@ -1978,7 +2011,12 @@ def verify_with_shopify(detected: dict) -> dict:
     multi = detected.get("candidates") or []
     if len(multi) > 1:
         with ThreadPoolExecutor(max_workers=4) as ex:
-            results = list(ex.map(lambda w: _lookup(("part_number", w)), multi[:4]))
+            results = list(
+                ex.map(
+                    Config.wrap_context(lambda w: _lookup(("part_number", w))),
+                    multi[:4],
+                )
+            )
         for res_field, res_value in results:
             if (
                 res_field in ("part_number", "model_number")
@@ -1989,7 +2027,9 @@ def verify_with_shopify(detected: dict) -> dict:
             return verified
 
     with ThreadPoolExecutor(max_workers=2) as executor:
-        futures = {executor.submit(_lookup, cv): cv for cv in candidates}
+        futures = {
+            executor.submit(Config.wrap_context(_lookup), cv): cv for cv in candidates
+        }
         for future in as_completed(futures):
             result_field, result_value = future.result()
             if result_value:
@@ -2009,7 +2049,8 @@ def get_model_part_skus(model_number: str) -> tuple[bool, set[str]]:
     target = _norm_sku(model_number)
     if not target:
         return False, set()
-    cached = _model_part_skus_cache.get(target)
+    ck = _shop_cache_key(target)
+    cached = _model_part_skus_cache.get(ck)
     if cached is not None:
         return cached
 
@@ -2027,7 +2068,7 @@ def get_model_part_skus(model_number: str) -> tuple[bool, set[str]]:
     skus = {_norm_sku(s) for s in _parse_parts_from_meta(hit.get("meta") or {})}
     skus.discard("")
     result = (True, skus)
-    _model_part_skus_cache[target] = result
+    _model_part_skus_cache[ck] = result
     return result
 
 

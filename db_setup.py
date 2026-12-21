@@ -144,7 +144,7 @@ def ensure_database(
             (db_name,),
         )
         if cursor.fetchone():
-            logger.info("Database '%s' already exists — no changes made.", db_name)
+            logger.debug("Database '%s' already exists — no changes made.", db_name)
             return False
         cursor.execute(
             f"CREATE DATABASE `{db_name}` "
@@ -180,7 +180,7 @@ def ensure_tables(cursor) -> tuple[list[str], list[str]]:
 
     for table_name, ddl in TABLES:
         if table_name.lower() in existing:
-            logger.info("Table '%s' already exists — no changes made.", table_name)
+            logger.debug("Table '%s' already exists — no changes made.", table_name)
             existing_tables.append(table_name)
         else:
             cursor.execute(ddl)

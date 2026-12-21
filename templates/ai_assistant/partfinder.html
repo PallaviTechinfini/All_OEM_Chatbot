@@ -1086,6 +1086,7 @@
 
         let isTyping = false;
         let chatMemory = null;
+        let chatState = null;
         let selectedModel = "gpt-4o";
 
         const modelSelector = document.getElementById("model-selector");
@@ -1807,6 +1808,7 @@
                 const body = {
                     message,
                     memory: chatMemory,
+                    chat_state: chatState,
                     model: selectedModel,
                     browser_id: getBrowserId(),
                     device_type: getDeviceType()
@@ -1835,6 +1837,7 @@
 
                 console.log("data:", data);
                 chatMemory = data.memory;
+                if (data && data.chat_state) chatState = data.chat_state;
 
                 if (!data) return;
 
@@ -4102,7 +4105,8 @@
                             body: JSON.stringify({
                                 product_id: productId || variantId,   // fallback
                                 message_id: messageId || null,
-                                event_type: "add_to_cart"
+                                event_type: "add_to_cart",
+                                chat_state: chatState
                             })
                         }).catch(err => console.error("Tracking error:", err));
                     })
@@ -4150,7 +4154,8 @@
                     body: JSON.stringify({
                         product_id: productId || null,
                         message_id: null,
-                        event_type: "view_details"
+                        event_type: "view_details",
+                        chat_state: chatState
                     })
                 }).catch(err => console.error("Tracking error:", err));
             } catch (err) {console.error("Tracking error:", err);}
@@ -4245,6 +4250,7 @@
             try {
                 const formData = new FormData();
                 formData.append("image", file);
+                if (chatState) formData.append("chat_state", chatState);
                 const response = await fetch(`${BASE_URL}/extract-model-info`, {method: "POST", credentials: "include", body: formData});
                 if (localScanToken !== _activeSessionToken) return;
                 const data = await response.json();
@@ -4332,6 +4338,8 @@
         /* ========================= RESET CHAT / CLEAR ALL ========================= */
         async function resetSession() {
             _activeSessionToken++;
+            chatState = null;
+            chatMemory = null;
             const resetPromise = fetch(`${BASE_URL}/reset-session`, {method: "POST", credentials: "include"})
                 .catch(e => console.error("Reset session API error:", e));
             if (chatInput) chatInput.disabled = true;
@@ -4525,7 +4533,7 @@
                             method: "POST",
                             credentials: "include",
                             headers: {"Content-Type": "application/json"},
-                            body: JSON.stringify({rating})
+                            body: JSON.stringify({rating, chat_state: chatState})
                         });
                     } catch (e) {console.error("rate-chat error:", e);}
 
@@ -4935,7 +4943,7 @@
                     fetch(`${BASE_URL}/track-event`, {
                         method: "POST", credentials: "include", keepalive: true,
                         headers: {"Content-Type": "application/json"},
-                        body: JSON.stringify({product_id: p.sku || p.part_number || p.objectID || p.product_id || vid, message_id: null, event_type: "add_to_cart"})
+                        body: JSON.stringify({product_id: p.sku || p.part_number || p.objectID || p.product_id || vid, message_id: null, event_type: "add_to_cart", chat_state: chatState})
                     });
                 } catch (_) { }
 

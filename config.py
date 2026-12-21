@@ -191,9 +191,9 @@ class Config:
 
     @staticmethod
     def wrap_context(fn):
-        """Wrap a callable so worker threads inherit the active Shopify store."""
+        """Wrap a callable so each worker thread runs with its own context copy."""
         ctx = copy_context()
-        return lambda *args, **kwargs: ctx.run(fn, *args, **kwargs)
+        return lambda *args, **kwargs: ctx.copy().run(fn, *args, **kwargs)
 
     # Database credentials
     HOST = os.getenv("HOST")

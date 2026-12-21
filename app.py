@@ -43,6 +43,7 @@ from flask import (
     stream_with_context,
 )
 from flask_cors import CORS
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from config import Config
 import database as db
 import os
@@ -154,6 +155,7 @@ NO_MODEL_PARTS_NOTE = (
     "photograph the label and I'll match the exact parts."
 )
 
+
 # ---------------------------------------------------------------------------
 # Logging
 # ---------------------------------------------------------------------------
@@ -189,7 +191,7 @@ CORS(
     supports_credentials=True,
     origins=[
         "https://spark236.myshopify.com",
-        "https://0fff-2401-4900-8821-954e-3aa4-a365-1af2-fcf.ngrok-fr",
+        "https://3398-150-129-146-122.ngrok-free.app",
         "http://127.0.0.1:5000",
         "http://localhost:5000",
         "http://127.0.0.1:4040",
@@ -203,11 +205,73 @@ label_scan_client = OpenAI(api_key=Config.LABEL_SCAN_OPENAI_KEY)
 
 
 # ---------------------------------------------------------------------------
-# Session middleware
+# Session middleware (with signed JSON fallback when cookies are blocked)
 # ---------------------------------------------------------------------------
+_CHAT_STATE_KEYS = (
+    "session_id",
+    "memory",
+    "last_reply_text",
+    "last_message_id",
+    "cart_id",
+    "last_active",
+)
+
+
+def _chat_state_serializer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(app.secret_key, salt="chat-state-v1")
+
+
+def _dump_chat_state() -> str:
+    state = {k: session.get(k) for k in _CHAT_STATE_KEYS if session.get(k) is not None}
+    return _chat_state_serializer().dumps(state)
+
+
+def _load_chat_state(token: str) -> dict | None:
+    if not token or not isinstance(token, str):
+        return None
+    try:
+        data = _chat_state_serializer().loads(
+            token, max_age=int(SESSION_TIMEOUT.total_seconds())
+        )
+        return data if isinstance(data, dict) else None
+    except (BadSignature, SignatureExpired, TypeError, ValueError):
+        return None
+
+
+def _attach_chat_state(inner):
+    resp_obj, status_code = inner if isinstance(inner, tuple) else (inner, 200)
+    if status_code != 200:
+        return inner
+    try:
+        data = resp_obj.get_json()
+    except Exception:
+        return inner
+    if not isinstance(data, dict):
+        return inner
+    if "memory" not in data and isinstance(session.get("memory"), dict):
+        data["memory"] = session.get("memory")
+    data["chat_state"] = _dump_chat_state()
+    return jsonify(data), status_code
+
+
 @app.before_request
 def setup_session() -> None:
     now = datetime.now(timezone.utc)
+
+    # Restore signed chat_state when the browser did not return a session cookie
+    # (e.g., third-party cookie blocking, Safari/Incognito, or plain HTTP).
+    if "session_id" not in session and request.method in ("POST", "PUT", "PATCH"):
+        raw_state = None
+        payload = request.get_json(silent=True)
+        if isinstance(payload, dict):
+            raw_state = payload.get("chat_state")
+        if not raw_state:
+            raw_state = request.form.get("chat_state")
+        restored = _load_chat_state(raw_state) if raw_state else None
+        if restored:
+            for key in _CHAT_STATE_KEYS:
+                if key in restored and restored[key] is not None:
+                    session[key] = restored[key]
 
     # Reset the whole session (including conversation memory) if the last
     # request was more than SESSION_TIMEOUT ago.
@@ -5394,28 +5458,28 @@ def chat():
     inner = _chat_core()
     mem = session.get("memory")
     if not isinstance(mem, dict):
-        return inner
+        return _attach_chat_state(inner)
     help_pending = mem.pop("model_help_pending", None)
     had_ack = mem.pop("no_model_ack", None)
     if help_pending is None and had_ack is None:
-        return inner
+        return _attach_chat_state(inner)
     session["memory"] = mem
     if not help_pending:
-        return inner
+        return _attach_chat_state(inner)
     resp_obj, status_code = inner if isinstance(inner, tuple) else (inner, 200)
     try:
         data = resp_obj.get_json()
     except Exception:
-        return inner
+        return _attach_chat_state(inner)
     if status_code != 200 or not isinstance(data, dict):
-        return inner
+        return _attach_chat_state(inner)
     ents = mem.get("entities") or {}
     data["model_help"] = {
         "appliance": ents.get("appliance"),
         "brand": ents.get("brand"),
     }
     data["no_model_flow"] = True
-    return jsonify(data), status_code
+    return _attach_chat_state((jsonify(data), status_code))
 
 
 @app.route("/chat-verified", methods=["POST"])
@@ -5479,7 +5543,7 @@ def chat_verified():
         in ("generic_product", "order_inquiry", "howto", "support_request")
     ):
         session["last_reply_text"] = str(data.get("response") or "")[:600]
-        return inner
+        return _attach_chat_state(inner)
 
     # Question card (with buttons) that goes out with this reply, so the
     # verifier knows a short/empty reply text is intentional.
@@ -5554,7 +5618,7 @@ def chat_verified():
     logger.info(f"[TIMING] ===== chat-verified {data['timing_ms']} =====")
     data["verification"] = verdict
 
-    return jsonify(data), status_code
+    return _attach_chat_state((jsonify(data), status_code))
 
 
 # ===========================================================================

@@ -1452,7 +1452,28 @@ def get_model_page_info(model_number: str) -> dict | None:
     )
     subcate = next((_subcate_from_hit(h) for h in hits if _subcate_from_hit(h)), "")
     appliance = subcate.split("|")[0].strip().lower() if subcate else ""
-    info = {"vendor": vendor, "appliance": appliance}
+    title = next(
+        (str(h.get("title") or "").strip() for h in hits if h.get("title")), ""
+    )
+    handle = next(
+        (str(h.get("handle") or "").strip() for h in hits if h.get("handle")), ""
+    )
+    product_id = next(
+        (
+            str(h.get("sku") or h.get("objectID") or "").strip()
+            for h in hits
+            if h.get("sku") or h.get("objectID")
+        ),
+        "",
+    )
+    info = {
+        "vendor": vendor,
+        "appliance": appliance,
+        "title": title,
+        "handle": handle,
+        "product_id": product_id or model_number,
+        "model_number": model_number,
+    }
     _model_page_cache[ck] = info
     logger.info(
         f"get_model_page_info: model={model_number} -> vendor='{vendor}' subcate='{subcate}' appliance='{appliance}'"
@@ -2077,7 +2098,15 @@ def verify_with_shopify(detected: dict) -> dict:
         subcate = _subcate_from_hit(hit)
         appliance = subcate.split("|")[0].strip().lower() if subcate else ""
         _model_page_cache.setdefault(
-            _shop_cache_key(val_norm), {"vendor": vendor, "appliance": appliance}
+            _shop_cache_key(val_norm),
+            {
+                "vendor": vendor,
+                "appliance": appliance,
+                "title": str(hit.get("title") or "").strip(),
+                "handle": str(hit.get("handle") or "").strip(),
+                "product_id": str(hit.get("sku") or hit.get("objectID") or val_norm).strip(),
+                "model_number": str(hit.get("sku") or val_norm).strip(),
+            },
         )
 
     def _lookup(field_value):

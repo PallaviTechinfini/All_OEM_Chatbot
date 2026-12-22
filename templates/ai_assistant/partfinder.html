@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;500;600;700;800;900&family=Raleway:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/partfinder.css', v=18) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/partfinder.css', v=22) }}">
 
     <style>
         /* Embedded chatbot: iframe is sized by the website script; panel keeps its own widths */
@@ -2039,8 +2039,9 @@
 
                 switchProductsTab("final");
                 // Left panel: open only when there are parts or likely causes, otherwise closed.
+                const isDesktopView = (chatSection && chatSection.getAttribute("data-host") === "desktop") || window.innerWidth > 900;
                 if (partsCount() > 0) {
-                    if (!_partsAutoOpened && window.innerWidth > 900) {   // mobile opens after the text streams
+                    if (!_partsAutoOpened && isDesktopView) {   // mobile opens after the text streams
                         _partsAutoOpened = true;
                         setPartsPanel(true);
                     }

@@ -2051,9 +2051,8 @@ def is_code_verified_in_catalog(code: str) -> bool:
             return True
     if ck in _model_page_cache:
         return True
-    with _model_parts_lock:
-        cached = _model_parts_cache.get(ck)
-        if cached and cached[1]:
+    with _model_parts_cache_guard:
+        if _model_parts_cache.get(ck):
             return True
     return False
 

@@ -26,6 +26,61 @@ def _shop_cache_key(key: str) -> tuple[str, str]:
     return (Config.get_active_shop_key(), key)
 
 
+_oauth_token_lock = threading.Lock()
+_oauth_token_cache: dict[str, tuple[str, float]] = {}
+
+
+def get_admin_access_token(cfg: dict | None = None, force_refresh: bool = False) -> str:
+    """Return the active Admin API token, exchanging client credentials if needed."""
+    cfg = cfg or _shop_cfg()
+    static_token = (cfg.get("access_token") or "").strip()
+    if static_token:
+        return static_token
+
+    client_id = (cfg.get("client_id") or "").strip()
+    client_secret = (cfg.get("client_secret") or "").strip()
+    store = (cfg.get("store") or "").strip()
+    store_key = cfg.get("key") or store
+    if not (client_id and client_secret and store):
+        raise ValueError(f"No Admin API credentials configured for store '{store_key}'.")
+
+    now = time.time()
+    if not force_refresh:
+        with _oauth_token_lock:
+            cached = _oauth_token_cache.get(store_key)
+            if cached and cached[1] - 300 > now:
+                return cached[0]
+
+    with _oauth_token_lock:
+        now = time.time()
+        if not force_refresh:
+            cached = _oauth_token_cache.get(store_key)
+            if cached and cached[1] - 300 > now:
+                return cached[0]
+        res = requests.post(
+            f"https://{store}/admin/oauth/access_token",
+            json={
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "grant_type": "client_credentials",
+            },
+            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            timeout=8,
+        )
+        if res.status_code != 200:
+            raise RuntimeError(
+                f"Shopify OAuth token exchange failed ({res.status_code}): {res.text[:200]}"
+            )
+        data = res.json() or {}
+        tok = (data.get("access_token") or "").strip()
+        if not tok:
+            raise RuntimeError("Shopify OAuth token exchange returned no access_token.")
+        ttl = max(int(data.get("expires_in") or 86400), 600)
+        _oauth_token_cache[store_key] = (tok, time.time() + ttl)
+        logger.info(f"Refreshed Shopify Admin OAuth token for store '{store_key}'.")
+        return tok
+
+
 # ===========================================================================
 # SHOPIFY ORDER LOOKUP
 # ===========================================================================
@@ -40,7 +95,7 @@ def lookup_shopify_orders_graphql(customer_email: str) -> dict:
 
     try:
         cfg = _shop_cfg()
-        admin_token = cfg["access_token"]
+        admin_token = get_admin_access_token(cfg)
         store = cfg["store"]
         api_version = cfg["api_version"]
 
@@ -201,22 +256,30 @@ query ($queryString: String!) {
         return {"found": False, "orders": [], "error": str(exc)}
 
 
+def _format_support_footer() -> str:
+    sc = Config.get_support_contact() if Config.has_active_shop() else {}
+    lines = []
+    if sc.get("phone"):
+        lines.append(f"📞 **Phone:** {sc['phone']}")
+    if sc.get("email"):
+        lines.append(f"📧 **Email:** {sc['email']}")
+    if sc.get("url"):
+        lines.append(f"🔗 **Contact Us:** {sc['url']}")
+    return "\n".join(lines) or "Please reach out through our store contact page."
+
+
 def format_order_response(result: dict, customer_name: str) -> str:
     """Turn simplified Shopify order data into a human-friendly chat message."""
     if result.get("error"):
         return (
             f"I'm sorry, I ran into an issue checking your orders: {result['error']}\n\n"
-            "Please contact our support team:\n"
-            "📞 **Phone:** 877-968-4335\n"
-            "📧 **Email:** support@genuinereplacementparts.com"
+            f"Please contact our support team:\n{_format_support_footer()}"
         )
 
     if not result.get("found") or not result.get("orders"):
         return (
             f"I couldn't find any orders associated with that name and email, {customer_name}.\n\n"
-            "Please double-check your details or contact us:\n"
-            "📞 **Phone:** 877-968-4335\n"
-            "📧 **Email:** support@genuinereplacementparts.com"
+            f"Please double-check your details or contact us:\n{_format_support_footer()}"
         )
 
     orders = result["orders"]
@@ -341,7 +404,7 @@ def fetch_substitute_values(variant_ids: list, keys: tuple) -> dict:
             f"https://{cfg['store']}/admin/api/{cfg['api_version']}/graphql.json",
             json={"query": query, "variables": {"ids": ids}},
             headers={
-                "X-Shopify-Access-Token": cfg["access_token"],
+                "X-Shopify-Access-Token": get_admin_access_token(cfg),
                 "Content-Type": "application/json",
             },
             timeout=8,
@@ -399,13 +462,9 @@ def _get_shopify_session(shop_cfg: dict | None = None) -> requests.Session:
         adapter = HTTPAdapter(pool_connections=16, pool_maxsize=16)
         sess.mount("https://", adapter)
         sess.mount("http://", adapter)
-        sess.headers.update(
-            {
-                "X-Shopify-Access-Token": cfg.get("access_token") or "",
-                "Content-Type": "application/json",
-            }
-        )
+        sess.headers.update({"Content-Type": "application/json"})
         sessions[store_key] = sess
+    sess.headers["X-Shopify-Access-Token"] = get_admin_access_token(cfg)
     return sess
 
 
@@ -415,8 +474,21 @@ def _admin_graphql(query: str, variables: dict | None = None, timeout: int = 10)
     url = f"https://{cfg['store']}/admin/api/{cfg['api_version']}/graphql.json"
     sess = _get_shopify_session(cfg)
     payload = {"query": query, "variables": variables or {}}
+    refreshed_on_401 = False
     for attempt in range(3):
         res = sess.post(url, json=payload, timeout=timeout)
+        if (
+            res.status_code == 401
+            and not refreshed_on_401
+            and not (cfg.get("access_token") or "").strip()
+            and cfg.get("client_id")
+            and cfg.get("client_secret")
+        ):
+            refreshed_on_401 = True
+            sess.headers["X-Shopify-Access-Token"] = get_admin_access_token(
+                cfg, force_refresh=True
+            )
+            continue
         if res.status_code == 429 and attempt < 2:
             retry_after = float(res.headers.get("Retry-After") or (0.6 * (attempt + 1)))
             time.sleep(min(retry_after, 3.0))
@@ -1620,7 +1692,6 @@ def _chunk_skus_by_query_budget(
         chunks.append(current)
     return chunks
 
-
 def _reverse_scan_parts_for_model(model_number: str, limit: int = 100) -> list[dict]:
     """Fallback when no Model page or custom.parts metafield exists in Shopify."""
     q_esc = _clean_query_term(model_number)
@@ -1955,6 +2026,38 @@ def get_sample_model_numbers(
         return []
 
 
+_catalog_verified_lock = threading.Lock()
+_catalog_verified_norms: dict[tuple[str, str], float] = {}
+_CATALOG_VERIFIED_TTL = 1800.0
+
+
+def _mark_catalog_verified(val: str) -> None:
+    norm = _norm_sku(val)
+    if not norm:
+        return
+    with _catalog_verified_lock:
+        _catalog_verified_norms[_shop_cache_key(norm)] = time.time()
+
+
+def is_code_verified_in_catalog(code: str) -> bool:
+    """Return True if the code was matched in the active store's Shopify catalog."""
+    norm = _norm_sku(code)
+    if not norm:
+        return False
+    ck = _shop_cache_key(norm)
+    with _catalog_verified_lock:
+        ts = _catalog_verified_norms.get(ck)
+        if ts and time.time() - ts < _CATALOG_VERIFIED_TTL:
+            return True
+    if ck in _model_page_cache:
+        return True
+    with _model_parts_lock:
+        cached = _model_parts_cache.get(ck)
+        if cached and cached[1]:
+            return True
+    return False
+
+
 def verify_with_shopify(detected: dict) -> dict:
     """Cross-check regex-detected part/model numbers against Shopify catalog."""
     verified: dict = {}
@@ -1995,8 +2098,10 @@ def verify_with_shopify(detected: dict) -> dict:
                 ptype = (hit.get("product_type") or "").strip().lower()
                 if ptype == "model":
                     _seed_model_info(hit, val_norm)
+                    _mark_catalog_verified(val_clean)
                     return "model_number", value
                 if ptype in part_types:
+                    _mark_catalog_verified(val_clean)
                     return "part_number", value
 
         # 2. Parallel loose variant + Model product search (for separator variants)
@@ -2020,8 +2125,10 @@ def verify_with_shopify(detected: dict) -> dict:
                 ptype = (hit.get("product_type") or "").strip().lower()
                 if ptype == "model":
                     _seed_model_info(hit, val_norm)
+                    _mark_catalog_verified(val_clean)
                     return "model_number", value
                 if ptype in part_types:
+                    _mark_catalog_verified(val_clean)
                     return "part_number", value
 
         # 3. Appears inside a hit's custom.models metafield -> model_number
@@ -2030,6 +2137,7 @@ def verify_with_shopify(detected: dict) -> dict:
                 ((hit.get("meta") or {}).get("custom") or {}).get("models", "")
             ).upper()
             if val_upper in models_raw:
+                _mark_catalog_verified(val_clean)
                 return "model_number", value
 
         return field, value

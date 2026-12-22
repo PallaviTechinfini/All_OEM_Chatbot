@@ -58,7 +58,6 @@ SHOPIFY_TIMEOUT = 8
 # Optional extra Shopify search filter, e.g. "published_status:published"
 SHOPIFY_EXTRA_FILTER = ""
 
-
 # ---------------------------------------------------------------------------
 # Small helpers
 # ---------------------------------------------------------------------------

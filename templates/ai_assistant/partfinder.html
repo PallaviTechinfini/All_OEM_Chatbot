@@ -991,6 +991,7 @@
         }
         const ACTIVE_SHOP = detectActiveShop();
         const ACTIVE_SHOP_NAME = {{ACTIVE_SHOP_NAME | default ("") | tojson }};
+        let SUPPORT_CONTACT_INFO = {{SUPPORT_CONTACT_INFO | default ({}) | tojson }};
         const ACTIVE_STORE_URL = ACTIVE_SHOP
             ? (SHOP_PUBLIC_URLS[ACTIVE_SHOP] || "").replace(/\/+$/, "")
             : "";
@@ -1255,6 +1256,21 @@
                 }
                 const sb = document.getElementById("send-btn");
                 if (sb) sb.disabled = true;
+                const scBtn = document.getElementById("scan-btn");
+                if (scBtn) scBtn.disabled = true;
+                const welcomeEl = document.getElementById("pf-welcome");
+                if (welcomeEl) {
+                    welcomeEl.querySelectorAll("button").forEach(b => {b.disabled = true; b.style.opacity = "0.55"; b.style.pointerEvents = "none";});
+                    if (!document.getElementById("pf-shop-required-banner")) {
+                        const notice = document.createElement("div");
+                        notice.id = "pf-shop-required-banner";
+                        notice.style.cssText = "margin:0 0 12px;padding:10px 12px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:13px;line-height:1.4;";
+                        notice.textContent = "Store connection required. Please open Part Finder from a configured Shopify store (?shop=spark or ?shop=minal).";
+                        welcomeEl.insertBefore(notice, welcomeEl.firstChild);
+                    }
+                }
+                const quickEl = document.getElementById("pf-quick");
+                if (quickEl) quickEl.innerHTML = "";
                 return;
             }
             if (inp) setTimeout(() => inp.focus({preventScroll: true}), 150);
@@ -1918,6 +1934,9 @@
                     const sub = document.getElementById("pf-bar-sub");
                     if (sub) sub.textContent = data.shop_name;
                 }
+                if (data && data.support && typeof data.support === "object") {
+                    SUPPORT_CONTACT_INFO = data.support;
+                }
 
                 if (!data) return;
 
@@ -2072,9 +2091,12 @@
                 if (!hasTextResponse && !hasSuggestions && !hasCauses && !hasProducts && !hasAISuggestions) {
                     let fallbackMsg = "❌ We couldn't find enough information to assist further.\n\n";
                     fallbackMsg += "You can try:\n- Checking your model number\n- Searching for a different part\n\n";
-                    fallbackMsg += "📞 Contact: 877-968-4335\n";
-                    fallbackMsg += "📧 Email: support@genuinereplacementparts.com";
-                    addMessage("assistant", fallbackMsg);
+                    const sc = SUPPORT_CONTACT_INFO || {};
+                    if (sc.phone) fallbackMsg += `📞 Contact: ${sc.phone}\n`;
+                    if (sc.email) fallbackMsg += `📧 Email: ${sc.email}\n`;
+                    const cUrl = sc.url || (PF_SUPPORT_URL !== "#" ? PF_SUPPORT_URL : "");
+                    if (cUrl) fallbackMsg += `🔗 Store support: ${cUrl}`;
+                    addMessage("assistant", fallbackMsg.trim());
                 }
 
                 scrollToBottom();

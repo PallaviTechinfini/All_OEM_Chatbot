@@ -643,7 +643,7 @@ def suggest_parts_without_model(
     return out
 
 
-NO_MODEL_PICK_PROMPT = """You are checking search results from the Genuine Replacement Parts store catalog for a customer who does NOT know their model number.
+NO_MODEL_PICK_PROMPT = """You are checking search results from the online appliance parts store catalog for a customer who does NOT know their model number.
 
 Appliance: <<APPLIANCE>>
 Brand the customer already gave (may be "none"): <<BRAND>>

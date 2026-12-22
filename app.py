@@ -65,8 +65,10 @@ from shopify_service import (
     get_parts_for_model_blocking,
     get_model_appliance,
     get_model_brand,
+    get_model_page_info,
     get_part_page_info,
     get_shop_display_name,
+    is_code_verified_in_catalog,
     _norm_sku,
     check_part_model_compatibility,
     search_by_part_number,
@@ -187,7 +189,7 @@ app.config.update(
 
 db.init_db()  # create tables on startup if they don't exist
 _CORS_ORIGINS = [
-    "https://3398-150-129-146-122.ngrok-free.app",
+    "https://44d5-150-129-146-122.ngrok-free.app",
     "http://127.0.0.1:5000",
     "http://localhost:5000",
     "http://127.0.0.1:4040",
@@ -257,6 +259,7 @@ def _attach_chat_state(inner):
         data["shop"] = active_cfg["key"]
         data["store_url"] = active_cfg["public_url"]
         data["shop_name"] = get_shop_display_name()
+        data["support"] = Config.get_support_contact()
     data["chat_state"] = _dump_chat_state()
     return jsonify(data), status_code
 
@@ -499,6 +502,7 @@ def partfinder_page(raw_text=None):
         page_context=page_context,
         DEFAULT_SHOP=Config.get_active_shop_key(),
         ACTIVE_SHOP_NAME=(get_shop_display_name() if Config.has_active_shop() else ""),
+        SUPPORT_CONTACT_INFO=(Config.get_support_contact() if Config.has_active_shop() else {}),
         SHOP_PUBLIC_URLS=Config.get_public_shop_urls(),
     )
 
@@ -764,10 +768,86 @@ def home_with_url_context(raw_text):
 # the next time that same combo comes up empty we switch to a follow-up
 # message that pushes the conversation forward instead of repeating itself.
 # ===========================================================================
-SUPPORT_CONTACT = (
-    "Phone 877-968-4335, email support@genuinereplacementparts.com, "
-    "live chat on our website 9am-6pm EST"
-)
+def _support_contact_text() -> str:
+    """Return dynamic support contact details for the currently active store."""
+    if Config.has_active_shop():
+        return Config.get_support_contact().get("text") or "our store support page"
+    return "our store support page"
+
+
+def _support_contact_block() -> str:
+    """Format multi-line markdown support info for the active store."""
+    sc = Config.get_support_contact() if Config.has_active_shop() else {}
+    lines = []
+    if sc.get("phone"):
+        lines.append(f"📞 **Phone:** {sc['phone']}")
+    if sc.get("email"):
+        lines.append(f"📧 **Email:** {sc['email']}")
+    if sc.get("url"):
+        lines.append(f"🔗 **Contact Us:** {sc['url']}")
+    return "\n".join(lines) or "Please reach out through our store contact page."
+
+
+def _support_was_mentioned(ai_text: str, support_fact: str) -> bool:
+    if not support_fact or not ai_text:
+        return False
+    sc = Config.get_support_contact() if Config.has_active_shop() else {}
+    needles = [
+        sc.get("phone"),
+        sc.get("email"),
+        sc.get("url"),
+        "contact",
+        "support",
+    ]
+    low = ai_text.lower()
+    return any(n and str(n).lower() in low for n in needles)
+
+
+def _unverified_model_reply_if_missing(entities: dict, memory: dict, save_turn_fn):
+    """Return a clear store-miss response if only an unknown model code was given."""
+    code = (entities.get("model_number") or "").strip()
+    if (
+        not code
+        or entities.get("part_type")
+        or entities.get("appliance")
+        or memory.get("symptoms")
+        or is_code_verified_in_catalog(code)
+        or get_parts_for_model_blocking(code)
+        or get_model_page_info(code)
+    ):
+        return None
+    entities["model_number"] = None
+    (memory.get("entity_status") or {}).pop("model_number", None)
+    store_label = get_shop_display_name() if Config.has_active_shop() else "our store"
+    sugs = [
+        {
+            "question": "How would you like to proceed?",
+            "options": [
+                "Where to find my model number?",
+                "I don't know my model number",
+            ],
+        }
+    ]
+    text = (
+        f"I couldn't find **{code}** in **{store_label}**'s catalog. "
+        "Please double-check the number for any typo, tap **Scan** to photograph "
+        "your appliance label, or tell me your appliance type and the part you need."
+    )
+    track_pending_question(memory, sugs)
+    session["memory"] = memory
+    save_turn_fn(text, "product_search", [], [], suggestions=sugs)
+    return jsonify(
+        {
+            "response": text,
+            "intent": "product_search",
+            "stage": "refine",
+            "suggestions": sugs,
+            "products": [],
+            "ai_suggestions": [],
+            "entities": entities,
+            "no_match_reply": True,
+        }
+    )
 
 
 def _product_search_key(entities: dict) -> tuple:
@@ -974,7 +1054,7 @@ def run_product_search(
         )
         _model_missing = bool(model_number) and not _model_exists
         support_fact = (
-            SUPPORT_CONTACT
+            _support_contact_text()
             if (
                 times >= 2
                 and memory is not None
@@ -1028,7 +1108,7 @@ def run_product_search(
             if memory is not None:
                 memory["no_results_count"] = times
             support_fact = (
-                SUPPORT_CONTACT
+                _support_contact_text()
                 if (
                     memory is not None
                     and not memory.get("support_shown")
@@ -1067,14 +1147,7 @@ def run_product_search(
                     )
         if ai_text:
             response_text = ai_text
-            if (
-                support_fact
-                and (
-                    "877-968-4335" in ai_text
-                    or "support@genuinereplacementparts.com" in ai_text
-                )
-                and memory is not None
-            ):
+            if _support_was_mentioned(ai_text, support_fact) and memory is not None:
                 memory["support_shown"] = True
     else:
         if memory is not None:
@@ -1144,7 +1217,7 @@ def refresh_reply_from_final(
         memory["last_no_results_key"] = key
         memory["no_results_count"] = times
         if times >= 2 and not memory.get("support_shown"):
-            support_fact = SUPPORT_CONTACT
+            support_fact = _support_contact_text()
     elif memory is not None:
         memory.pop("last_no_results_key", None)
         memory.pop("no_results_count", None)
@@ -1187,7 +1260,7 @@ def refresh_reply_from_final(
         text = ""
     if not text:
         return response_text
-    if support_fact and "877-968-4335" in text and memory is not None:
+    if _support_was_mentioned(text, support_fact) and memory is not None:
         memory["support_shown"] = True
     try:
         db.update_ai_message(session.get("last_message_id"), text)
@@ -3371,6 +3444,11 @@ def _chat_core():
                         "entities": entities,
                     }
                 )
+            _unverified_res = _unverified_model_reply_if_missing(
+                entities, memory, _save_turn
+            )
+            if _unverified_res is not None:
+                return _unverified_res
             memory = track_pending_question(memory, ai_result.get("suggestions") or [])
             session["memory"] = memory
             _save_turn(
@@ -3699,7 +3777,7 @@ def _chat_core():
         # entities, no intent/stage change, no context-switch question).
         if combined_result.get("intent") == "order_inquiry":
             _op_text = order_support_reply(
-                user_message, SUPPORT_CONTACT, session_id=session_id
+                user_message, _support_contact_text(), session_id=session_id
             )
             _save_turn(_op_text, "order_inquiry", [], [], suggestions=[])
             return jsonify(
@@ -4713,10 +4791,7 @@ def _chat_core():
         # No entity context at all — genuine fallback
         fallback_text = (
             "I'm here to help with appliance troubleshooting and finding OEM parts. "
-            "For anything else, please contact our support team:\n\n"
-            "**Phone:** 877968-4335\n"
-            "**Email:** support@yourstore.com\n"
-            "**Live Chat:** Available on our website 9am–6pm EST"
+            f"For anything else, please contact our support team:\n\n{_support_contact_block()}"
         )
         session["memory"] = memory
         _save_turn(fallback_text, "fallback", [], [], suggestions=[])
@@ -5334,6 +5409,12 @@ def _chat_core():
                 }
             )
 
+        _unverified_res = _unverified_model_reply_if_missing(
+            entities, memory, _save_turn
+        )
+        if _unverified_res is not None:
+            return _unverified_res
+
         memory = track_pending_question(memory, ai_result.get("suggestions") or [])
         session["memory"] = memory
         resp_text = ai_result.get("response", "")
@@ -5359,7 +5440,7 @@ def _chat_core():
     # ===== ORDER INQUIRY =====
     if intent == "order_inquiry":
         _op_text = order_support_reply(
-            user_message, SUPPORT_CONTACT, session_id=session_id
+            user_message, _support_contact_text(), session_id=session_id
         )
         _save_turn(_op_text, "order_inquiry", [], [], suggestions=[])
         return jsonify(
@@ -5487,9 +5568,7 @@ def _chat_core():
                 if not matched_orders:
                     response_text = (
                         "⚠️ The order price you entered doesn't match what we have on file.\n\n"
-                        "Please double-check the total and try again, or contact our support team:\n"
-                        "📞 **Phone:** 877-968-4335\n"
-                        "📧 **Email:** support@genuinereplacementparts.com"
+                        f"Please double-check the total and try again, or contact our support team:\n{_support_contact_block()}"
                     )
                     memory["stage"] = "order_ask_price"
                     session["memory"] = memory
@@ -5552,9 +5631,7 @@ def _chat_core():
 
         response_text = (
             "I've already pulled up the order details above. "
-            "If you need further assistance, please contact us:\n\n"
-            "📞 **Phone:** 877-968-4335\n"
-            "📧 **Email:** support@genuinereplacementparts.com"
+            f"If you need further assistance, please contact us:\n\n{_support_contact_block()}"
         )
         session["memory"] = memory
         _save_turn(response_text, "order_inquiry", [], [], suggestions=[])

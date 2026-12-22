@@ -156,8 +156,6 @@ NO_MODEL_PARTS_NOTE = (
     "your appliance. Check your model number before ordering, or tap **📷 Scan** to "
     "photograph the label and I'll match the exact parts."
 )
-
-
 # ---------------------------------------------------------------------------
 # Logging
 # ---------------------------------------------------------------------------

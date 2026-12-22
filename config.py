@@ -15,7 +15,6 @@ _active_shopify_store_var: ContextVar[str] = ContextVar(
     "active_shopify_store", default=""
 )
 
-
 class Config:
     """Application configuration class."""
 

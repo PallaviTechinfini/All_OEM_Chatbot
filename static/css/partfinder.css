@@ -8129,12 +8129,6 @@ span.pf-stream-text p {
         display: none !important;
     }
 
-    #chat-section[data-host="desktop"][data-mode="popup"] .pf-panel {
-        width: 100% !important;
-        height: 100% !important;
-        max-width: none !important;
-    }
-
     #chat-section[data-host="desktop"] .pf-bar {
         height: 60px !important;
         padding: 0 12px 0 20px !important;
@@ -8175,6 +8169,13 @@ span.pf-stream-text p {
     #chat-section[data-host="desktop"][data-parts="closed"] .pf-parts {
         display: none !important;
     }
+}
+
+#chat-section[data-host="desktop"][data-mode="popup"] .pf-panel {
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
 }
 
 /* Closed parts panel on desktop: bordered pill grouping cart icon + count; open: "Parts list" + count */

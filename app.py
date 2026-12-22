@@ -463,6 +463,37 @@ def parse_page_context(source) -> dict:
     return ctx
 
 
+def _normalize_page_context_with_shopify(ctx: dict) -> dict:
+    """Reclassify ?part=<sku> as model when Shopify shows that SKU is a Model product."""
+    if not ctx or not ctx.get("part") or ctx.get("model") or not Config.has_active_shop():
+        return ctx
+    code = ctx["part"]
+    try:
+        verified = verify_with_shopify({"part_number": code})
+        if (
+            verified.get("model_number")
+            and not verified.get("part_number")
+            and is_code_verified_in_catalog(code)
+        ):
+            out = dict(ctx)
+            out["model"] = out.pop("part")
+            if not out.get("brand"):
+                b = get_model_brand(code)
+                if b:
+                    out["brand"] = b
+            if not out.get("appliance"):
+                a = get_model_appliance(code)
+                if a:
+                    out["appliance"] = a
+            logger.info(
+                f"page_context reclassified '{code}' from part -> model via Shopify catalog"
+            )
+            return out
+    except Exception as exc:
+        logger.debug(f"_normalize_page_context_with_shopify failed for {code}: {exc}")
+    return ctx
+
+
 def apply_page_context(memory: dict, ctx: dict) -> dict:
     memory.clear()
     memory.update(copy.deepcopy(DEFAULT_MEMORY))
@@ -500,7 +531,9 @@ def partfinder_page(raw_text=None):
         seeded_message = request.args.get("q").strip()
     elif request.args.get("query"):
         seeded_message = request.args.get("query").strip()
-    page_context = parse_page_context(request.args)
+    page_context = _normalize_page_context_with_shopify(
+        parse_page_context(request.args)
+    )
     if page_context and not seeded_message:
         _bits = []
         if page_context.get("brand"):
@@ -2532,7 +2565,8 @@ def _chat_core():
     # 1a. Page context from the website (part / model / brand / appliance).
     _pc = (request.json or {}).get("page_context")
     if isinstance(_pc, dict) and _pc:
-        memory = apply_page_context(memory, parse_page_context(_pc))
+        _pc_norm = _normalize_page_context_with_shopify(parse_page_context(_pc))
+        memory = apply_page_context(memory, _pc_norm)
         session["memory"] = memory
         _page_ctx_turn = True
         fill_part_type_from_part(memory)

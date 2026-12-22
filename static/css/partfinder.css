@@ -8150,7 +8150,7 @@ span.pf-stream-text p {
         display: block !important;
     }
 
-    #chat-section[data-host="desktop"] .pf-bar .pf-bico {
+    #chat-section[data-host="desktop"] .pf-bar .pf-bico:not(.pf-partsbtn) {
         width: 36px !important;
         height: 36px !important;
         min-width: 36px !important;
@@ -8159,11 +8159,13 @@ span.pf-stream-text p {
 
     #chat-section[data-host="desktop"] .pf-bar #toggle-products:not(:has(.pf-partsbtn__n[data-zero="1"])) {
         display: inline-flex !important;
+        flex: 0 0 auto !important;
         width: auto !important;
         min-width: 0 !important;
         height: 36px !important;
         padding: 0 12px !important;
         gap: 8px !important;
+        white-space: nowrap !important;
     }
 
     #chat-section[data-host="desktop"] .pf-bar #toggle-products .pf-partsbtn__label {

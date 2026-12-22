@@ -8121,3 +8121,56 @@ span.pf-stream-text p {
 }
 
 .pfx-link{background:none;border:0;color:#3b3bd6;font-size:12px;font-weight:600;cursor:pointer;padding:0 0 0 8px}
+
+/* Keep desktop iframe popup in desktop layout when parts panel is minimized to 560px */
+@media (max-width: 900px) {
+    #chat-section[data-host="desktop"] .pf-mtabs,
+    #chat-section[data-host="desktop"] .pf-chat-causes {
+        display: none !important;
+    }
+
+    #chat-section[data-host="desktop"][data-mode="popup"] .pf-panel {
+        width: 100% !important;
+        height: 100% !important;
+        max-width: none !important;
+    }
+
+    #chat-section[data-host="desktop"] .pf-bar {
+        height: 60px !important;
+        padding: 0 12px 0 20px !important;
+        gap: 12px !important;
+    }
+
+    #chat-section[data-host="desktop"] .pf-bar .pf-bar__id h2 {
+        font-size: 18px !important;
+        line-height: 22px !important;
+    }
+
+    #chat-section[data-host="desktop"] .pf-bar .pf-bar__sub {
+        display: block !important;
+    }
+
+    #chat-section[data-host="desktop"] .pf-bar .pf-bico {
+        width: 36px !important;
+        height: 36px !important;
+        min-width: 36px !important;
+        flex: 0 0 36px !important;
+    }
+
+    #chat-section[data-host="desktop"] .pf-bar #toggle-products:not(:has(.pf-partsbtn__n[data-zero="1"])) {
+        display: inline-flex !important;
+        width: auto !important;
+        min-width: 0 !important;
+        height: 36px !important;
+        padding: 0 12px !important;
+        gap: 8px !important;
+    }
+
+    #chat-section[data-host="desktop"] .pf-bar #toggle-products .pf-partsbtn__label {
+        display: inline !important;
+    }
+
+    #chat-section[data-host="desktop"][data-parts="closed"] .pf-parts {
+        display: none !important;
+    }
+}

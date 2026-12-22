@@ -8172,6 +8172,10 @@ span.pf-stream-text p {
 }
 
 #chat-section[data-host="desktop"][data-mode="popup"] .pf-panel {
+    top: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
     width: 100% !important;
     height: 100% !important;
     max-width: none !important;

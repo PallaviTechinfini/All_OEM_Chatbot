@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;500;600;700;800;900&family=Raleway:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/partfinder.css', v=16) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/partfinder.css', v=17) }}">
 
     <style>
         /* Embedded chatbot: iframe is sized by the website script; panel keeps its own widths */
@@ -883,6 +883,21 @@
         const startChatBtn = document.getElementById("start-chat-btn");
         const heroSection = document.querySelector(".hero");
         const chatSection = document.getElementById("chat-section");
+        function detectDesktopHost() {
+            try {
+                const qp = new URLSearchParams(window.location.search).get("desktop");
+                if (qp === "1") return true;
+                if (qp === "0") return false;
+                if (window.parent !== window) {
+                    const mobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+                    if (!mobileUA && window.screen && window.screen.availWidth > 1024) return true;
+                }
+            } catch (_) { }
+            return false;
+        }
+        if (chatSection && detectDesktopHost()) {
+            chatSection.setAttribute("data-host", "desktop");
+        }
         const messagesArea = document.getElementById("messages-area");
         const chatInput = document.querySelector(".chat-input-form input");
         const chatForm = document.querySelector(".chat-input-form");
@@ -903,7 +918,7 @@
             const pv = window.pfPreviewCount ? window.pfPreviewCount() : 0;
             if (pv > 0) return pv;
             // desktop: a pending model/appliance mismatch also needs the panel (banner lives there)
-            return (window.innerWidth > 900 && window.pfMismatchActive && window.pfMismatchActive()) ? 1 : 0;
+            return (window.innerWidth > 900 || (chatSection && chatSection.getAttribute("data-host") === "desktop")) && window.pfMismatchActive && window.pfMismatchActive() ? 1 : 0;
         }
         // Single gate for the left panel: it can NEVER be open with 0 parts.
         function setPartsPanel(open) {
@@ -1504,7 +1519,7 @@
             const input = document.getElementById("chat-input");
             if (!root || !body || !tabChat || !tabParts) return;
 
-            const isMobile = () => window.innerWidth <= 900;
+            const isMobile = () => root.getAttribute("data-host") !== "desktop" && window.innerWidth <= 900;
             const realParts = () => Number(finalCount ? finalCount.textContent : 0) || 0;
 
             tabChat.addEventListener("click", () => setPartsPanel(false));
@@ -2052,7 +2067,7 @@
                 }
 
                 const checkAutoOpenMobilePanel = () => {
-                    const isMobile = window.innerWidth <= 900;
+                    const isMobile = (!chatSection || chatSection.getAttribute("data-host") !== "desktop") && window.innerWidth <= 900;
                     if (!isMobile) return;
                     const totalCount = Number(finalCountEl ? finalCountEl.innerText : 0);
                     const isFinalResult = data.stage === 'results' || data.stage === 'final' || hasProducts || (data.final_products && data.final_products.length > 0);
@@ -4751,6 +4766,16 @@
                         root.classList.add("active");
                     }
                     if (typeof pfReseedOnOpen === "function") pfReseedOnOpen();
+                } else if (
+                    e.data &&
+                    e.data.source === "partfinder" &&
+                    e.data.type === "host_mode"
+                ) {
+                    const root = document.getElementById("chat-section");
+                    if (root) {
+                        root.setAttribute("data-host", e.data.desktop ? "desktop" : "mobile");
+                        if (typeof window.pfSyncMobileTabs === "function") window.pfSyncMobileTabs();
+                    }
                 }
             });
             if (close) close.addEventListener('click', () => {notifyParentClose(); overlay.style.display = 'none'; const hero = document.getElementById('hero-section'); if (hero) hero.style.display = 'block'; const root = document.getElementById('chat-section'); if (root) root.setAttribute('data-open', '0');});

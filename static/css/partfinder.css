@@ -8222,3 +8222,57 @@ span.pf-stream-text p {
     display: grid !important;
     place-items: center !important;
 }
+
+/* ===== Detected Model Page Clip above WHAT I KNOW ===== */
+#chat-section .pf-model-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 20px;
+    background: #ffffff;
+    border-top: 1px solid var(--fg-line);
+    text-decoration: none;
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    cursor: pointer;
+}
+
+#chat-section .pf-model-strip[hidden] {
+    display: none !important;
+}
+
+#chat-section .pf-model-strip:hover {
+    background: #F8FAFC;
+}
+
+#chat-section .pf-model-strip__tag {
+    flex: 0 0 auto;
+    font: 800 10.5px/12px var(--fg-font);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--fg-blue);
+}
+
+#chat-section .pf-model-strip__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font: 600 12.5px/15px var(--fg-font);
+    color: var(--fg-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#chat-section .pf-model-strip__cta {
+    flex: 0 0 auto;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: #EEF3FC;
+    color: var(--fg-blue);
+    font: 700 11.5px/14px var(--fg-font);
+    white-space: nowrap;
+}
+
+#chat-section .pf-model-strip:hover .pf-model-strip__cta {
+    background: #DCE8FB;
+}

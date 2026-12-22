@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;500;600;700;800;900&family=Raleway:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/partfinder.css', v=23) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/partfinder.css', v=24) }}">
 
     <style>
         /* Embedded chatbot: iframe is sized by the website script; panel keeps its own widths */
@@ -110,7 +110,7 @@
         #chat-section .pfx-scanbox {
             flex: 1 1 auto;
             min-width: 0;
-            max-width: 95%;
+            max-width: 100%;
             box-sizing: border-box;
             padding: 16px;
             gap: 12px;
@@ -832,6 +832,12 @@
                             </div>
                         </div>
 
+                        <a class="pf-model-strip" id="pf-model-strip" href="#" target="_blank" rel="noopener noreferrer" hidden>
+                            <span class="pf-model-strip__tag">MODEL</span>
+                            <span class="pf-model-strip__title" id="pf-model-strip-title"></span>
+                            <span class="pf-model-strip__cta">View details &#8599;</span>
+                        </a>
+
                         <div class="entity-panel pf-detected" id="entity-panel" style="display:none">
                             <div class="pf-detected__ic" aria-hidden="true">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24"
@@ -1117,6 +1123,40 @@
             entityChips.innerHTML = chipsHtml;
             entityPanel.style.display = "flex";
         }
+        function renderModelStrip(modelPage, entities) {
+            const strip = document.getElementById("pf-model-strip");
+            const titleEl = document.getElementById("pf-model-strip-title");
+            if (!strip || !titleEl) return;
+            const e = entities || {};
+            const hasModel = Boolean(e.model_number || (modelPage && modelPage.model_number));
+            const hasBrand = Boolean(e.brand || (modelPage && modelPage.title));
+            let url = (modelPage && modelPage.handle) ? storeProductUrl(modelPage.url, modelPage.handle) : "";
+            if (url && typeof withPartfinderSource === "function") url = withPartfinderSource(url);
+            if (!hasModel || !hasBrand || !url) {
+                strip.hidden = true;
+                strip.removeAttribute("href");
+                strip.dataset.pid = "";
+                titleEl.textContent = "";
+                return;
+            }
+            const label = String((modelPage && modelPage.title) || `${e.brand || ""} ${e.model_number || ""}`).trim();
+            titleEl.textContent = label;
+            strip.href = url;
+            strip.dataset.pid = String((modelPage && modelPage.product_id) || e.model_number || "").trim();
+            strip.hidden = false;
+        }
+        (function bindModelStripTracking() {
+            const strip = document.getElementById("pf-model-strip");
+            if (!strip) return;
+            const logClick = () => {
+                if (strip.hidden || !strip.getAttribute("href") || strip.getAttribute("href") === "#") return;
+                if (typeof trackViewDetails === "function") {
+                    trackViewDetails(strip.dataset.pid || "model_page");
+                }
+            };
+            strip.addEventListener("click", logClick);
+            strip.addEventListener("auxclick", (e) => {if (e.button === 1) logClick();});
+        })();
         const productsList = document.getElementById("products-list");
         const aiProductsList = document.getElementById("ai-products-list");
         const finalProductsList = document.getElementById("final-products-list");
@@ -1354,7 +1394,6 @@
             };
             card.querySelector('[data-act="where"]').onclick = () => pfOpenPlateFromChat();
 
-            wrap.appendChild(pfQAvatar());
             wrap.appendChild(card);
             messagesArea.insertBefore(wrap, typingIndicator);
             _pfScanBox = wrap;
@@ -1973,6 +2012,7 @@
                 // Render detected entities immediately
                 if (window.pfSetMismatch) window.pfSetMismatch(data.model_mismatch || null);   // before the chips
                 renderEntityPanel(entities);
+                renderModelStrip(data.model_page || null, entities);
 
                 // Render Order data cards if applicable
                 if (data.intent === "order_inquiry" && Array.isArray(data.order_data) && data.order_data.length > 0) {
@@ -4276,7 +4316,8 @@
                         product_id: productId || null,
                         message_id: null,
                         event_type: "view_details",
-                        chat_state: chatState
+                        chat_state: chatState,
+                        shop: ACTIVE_SHOP
                     })
                 }).catch(err => console.error("Tracking error:", err));
             } catch (err) {console.error("Tracking error:", err);}
@@ -4570,6 +4611,7 @@
             const entityChips = document.getElementById("entity-chips");
             if (entityChips) entityChips.innerHTML = "";
             if (entityPanel) entityPanel.style.setProperty("display", "none", "important");
+            renderModelStrip(null, {});
 
             // 6. Reset form state & hide clear-all button
             _qQueue = []; _qTotal = 0; _qDone = 0; _pendingAnswer = null; _pendingAnswers = []; _currentAppliance = "";

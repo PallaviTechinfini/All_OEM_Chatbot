@@ -258,6 +258,27 @@ def _attach_chat_state(inner):
         data["store_url"] = active_cfg["public_url"]
         data["shop_name"] = get_shop_display_name()
         data["support"] = Config.get_support_contact()
+        ents = data.get("entities") if isinstance(data.get("entities"), dict) else None
+        if ents is None:
+            mem = data.get("memory") if isinstance(data.get("memory"), dict) else (session.get("memory") or {})
+            ents = mem.get("entities") if isinstance(mem, dict) else {}
+        model_num = str((ents or {}).get("model_number") or "").strip()
+        model_page = None
+        if model_num:
+            mp = get_model_page_info(model_num)
+            handle = str((mp or {}).get("handle") or "").strip()
+            brand_val = str((mp or {}).get("vendor") or (ents or {}).get("brand") or "").strip()
+            if mp and handle and brand_val:
+                pub = (active_cfg.get("public_url") or "").rstrip("/")
+                if pub:
+                    model_page = {
+                        "model_number": model_num,
+                        "title": mp.get("title") or f"{brand_val} {model_num}".strip(),
+                        "handle": handle,
+                        "url": f"{pub}/products/{handle}?pf",
+                        "product_id": mp.get("product_id") or model_num,
+                    }
+        data["model_page"] = model_page
     data["chat_state"] = _dump_chat_state()
     return jsonify(data), status_code
 

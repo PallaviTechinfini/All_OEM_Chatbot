@@ -48,6 +48,8 @@ class Config:
             "key": "spark",
             "store": (os.getenv("SPARK_SHOPIFY_STORE") or "").strip(),
             "access_token": (os.getenv("SPARK_ACCESS_TOKEN") or "").strip(),
+            "client_id": (os.getenv("SPARK_CLIENT_ID") or "").strip(),
+            "client_secret": (os.getenv("SPARK_CLIENT_SECRET") or "").strip(),
             "storefront_token": (os.getenv("SPARK_STOREFRONT_ACCESS_TOKEN") or "").strip(),
             "api_version": (os.getenv("SPARK_API_VERSION") or "2025-01").strip(),
             "public_url": (
@@ -60,12 +62,17 @@ class Config:
             )
             .strip()
             .rstrip("/"),
+            "support_email": (os.getenv("SPARK_SUPPORT_EMAIL") or "").strip(),
+            "support_phone": (os.getenv("SPARK_SUPPORT_PHONE") or "").strip(),
+            "support_url": (os.getenv("SPARK_SUPPORT_URL") or "").strip(),
             "aliases": ("spark", "spark236", "spark236.myshopify.com"),
         },
         "minal": {
             "key": "minal",
             "store": (os.getenv("MINAL_SHOPIFY_STORE") or "").strip(),
             "access_token": (os.getenv("MINAL_ACCESS_TOKEN") or "").strip(),
+            "client_id": (os.getenv("MINAL_CLIENT_ID") or "").strip(),
+            "client_secret": (os.getenv("MINAL_CLIENT_SECRET") or "").strip(),
             "storefront_token": (os.getenv("MINAL_STOREFRONT_ACCESS_TOKEN") or "").strip(),
             "api_version": (os.getenv("MINAL_API_VERSION") or "2025-01").strip(),
             "public_url": (
@@ -78,6 +85,9 @@ class Config:
             )
             .strip()
             .rstrip("/"),
+            "support_email": (os.getenv("MINAL_SUPPORT_EMAIL") or "").strip(),
+            "support_phone": (os.getenv("MINAL_SUPPORT_PHONE") or "").strip(),
+            "support_url": (os.getenv("MINAL_SUPPORT_URL") or "").strip(),
             "aliases": (
                 "minal",
                 "minaltest",
@@ -131,22 +141,55 @@ class Config:
         return _active_shopify_store_var.get() or ""
 
     @classmethod
+    def _has_admin_creds(cls, cfg: dict | None) -> bool:
+        if not cfg or not cfg.get("store"):
+            return False
+        if cfg.get("access_token"):
+            return True
+        return bool(cfg.get("client_id") and cfg.get("client_secret"))
+
+    @classmethod
     def has_active_shop(cls, shop_hint: str | None = None) -> bool:
         """Return True only when an active/hinted shop exists and has credentials."""
         key = cls.resolve_shop_key(shop_hint) if shop_hint else cls.get_active_shop_key()
         cfg = cls.SHOPIFY_STORES.get(key) if key else None
-        return bool(cfg and cfg.get("store") and cfg.get("access_token"))
+        return cls._has_admin_creds(cfg)
 
     @classmethod
     def get_shopify_config(cls, shop_hint: str | None = None) -> dict:
         """Return the active (or hinted) store's Shopify credentials; raises if missing."""
         key = cls.resolve_shop_key(shop_hint) if shop_hint else cls.get_active_shop_key()
         cfg = cls.SHOPIFY_STORES.get(key) if key else None
-        if not cfg or not cfg.get("store") or not cfg.get("access_token"):
+        if not cls._has_admin_creds(cfg):
             raise ValueError(
                 "Shopify shop is not selected or configured. Provide a valid shop (e.g. 'spark' or 'minal')."
             )
         return cfg
+
+    @classmethod
+    def get_support_contact(cls, shop_hint: str | None = None) -> dict:
+        """Return per-store support details without hardcoding third-party/GRP contacts."""
+        key = cls.resolve_shop_key(shop_hint) if shop_hint else cls.get_active_shop_key()
+        cfg = cls.SHOPIFY_STORES.get(key) if key else None
+        if not cfg:
+            return {"phone": "", "email": "", "url": "", "text": "our store support page"}
+        pub = (cfg.get("public_url") or "").rstrip("/")
+        url = (cfg.get("support_url") or (f"{pub}/pages/contact" if pub else "")).strip()
+        phone = (cfg.get("support_phone") or "").strip()
+        email = (cfg.get("support_email") or "").strip()
+        parts = []
+        if phone:
+            parts.append(f"phone {phone}")
+        if email:
+            parts.append(f"email {email}")
+        if url:
+            parts.append(f"contact page {url}")
+        return {
+            "phone": phone,
+            "email": email,
+            "url": url,
+            "text": ", ".join(parts) if parts else "our store support team",
+        }
 
     @classmethod
     def get_public_shop_urls(cls) -> dict[str, str]:

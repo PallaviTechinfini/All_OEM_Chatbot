@@ -1931,6 +1931,18 @@ def check_identifier_switch(
         return None  # user already said yes / repeated it
     if is_label_scan or _COMPAT_Q_RE.search(user_message or ""):
         return None
+    if (
+        (memory.get("compat_check_part") and (verified_codes or {}).get("model_number"))
+        or (memory.get("compat_check_model") and (verified_codes or {}).get("part_number"))
+        or (
+            memory.get("compat_pending_code")
+            and (
+                (verified_codes or {}).get("model_number")
+                or (verified_codes or {}).get("part_number")
+            )
+        )
+    ):
+        return None  # completing a pending compatibility check from the previous turn
     new_part = ((verified_codes or {}).get("part_number") or "").strip()
     new_model = ((verified_codes or {}).get("model_number") or "").strip()
     if bool(new_part) == bool(new_model):  # nothing new, or both in one message
@@ -2014,8 +2026,11 @@ def resolve_identifier_conflict(
     else:
         return False
 
-    # "does X fit Y?" -> the user wants BOTH kept
-    if _COMPAT_Q_RE.search(user_message or ""):
+    # "does X fit Y?" or completing a pending compatibility check -> keep BOTH
+    if _COMPAT_Q_RE.search(user_message or "") or (
+        (memory.get("compat_check_part") and (verified_codes or {}).get("model_number"))
+        or (memory.get("compat_check_model") and (verified_codes or {}).get("part_number"))
+    ):
         return False
 
     verdict = check_part_model_compatibility(part, model)
@@ -2260,24 +2275,88 @@ def run_compatibility_flow(
     if not part:
         memory["intent"] = "product_search"
         track_pending_question(memory, [])
-        text = compatibility_reply(
-            user_message or "is this compatible",
-            "need_part_or_model",
-            {"model_number": model or None},
-            session_id=session_id,
-            fallback=(
-                f"Which part number or part type would you like to check for model **{model}**?"
-                if model
-                else "Please share the part number (or part name) and your appliance model number so I can check compatibility."
-            ),
-        )
-        return {
-            "text": text,
-            "products": [],
-            "final_products": [],
-            "entities": ents,
-            "stage": memory.get("stage", "intake"),
-        }
+        if model:
+            _model_verified = bool(
+                is_code_verified_in_catalog(model) or get_model_page_info(model)
+            )
+            if not _model_verified:
+                _part_hits_chk = [
+                    h
+                    for h in search_by_part_number(model)
+                    if _norm_sku(h.get("sku")) == _norm_sku(model)
+                ]
+                if _part_hits_chk:
+                    part = model
+                    model = ""
+                    ents["model_number"] = None
+            if model and not _model_verified:
+                ents["model_number"] = None
+                memory["stage"] = "intake"
+                memory["compat_pending_code"] = model
+                text = compatibility_reply(
+                    user_message or f"is {model} compatible",
+                    "unverified_code",
+                    {"code": model},
+                    session_id=session_id,
+                    fallback=(
+                        f"I couldn't confirm whether **{model}** is a model or part number "
+                        "in our catalog yet. Could you share your appliance model number "
+                        f"(if **{model}** is the part), or the part number/name to check?"
+                    ),
+                )
+                return {
+                    "text": text,
+                    "products": [],
+                    "final_products": [],
+                    "entities": ents,
+                    "stage": "intake",
+                }
+        if model and not part:
+            ents["model_number"] = model
+            _seed_brand_appliance_from_model(memory, model)
+            _apply_stated_brand_appliance(memory, extracted)
+            prefetch_parts_for_model(model)
+            memory["stage"] = "intake"
+            memory["compat_check_model"] = model
+            text = compatibility_reply(
+                user_message or f"is this compatible with {model}",
+                "need_part",
+                {
+                    "model_number": model,
+                    "model_brand": ents.get("brand") or "",
+                    "model_appliance": ents.get("appliance") or "",
+                },
+                session_id=session_id,
+                fallback=(
+                    f"I have your model **{model}** — which part number or part name "
+                    "would you like me to check for compatibility?"
+                ),
+            )
+            return {
+                "text": text,
+                "products": [],
+                "final_products": [],
+                "entities": ents,
+                "stage": "intake",
+            }
+        if not part:
+            text = compatibility_reply(
+                user_message or "is this compatible",
+                "need_part_or_model",
+                {"model_number": None},
+                session_id=session_id,
+                fallback=(
+                    "Please share the part number (or part name) and your appliance "
+                    "model number so I can check compatibility."
+                ),
+            )
+            return {
+                "text": text,
+                "products": [],
+                "final_products": [],
+                "entities": ents,
+                "stage": memory.get("stage", "intake"),
+            }
 
     memory["intent"] = "product_search"
 
@@ -2370,7 +2449,12 @@ def run_compatibility_flow(
     except Exception:
         model_vendor = ""
     brand_note = ""
-    if part_vendor and model_vendor and part_vendor.lower() != model_vendor.lower():
+    if (
+        v.get("source") != "model_parts_field"
+        and part_vendor
+        and model_vendor
+        and part_vendor.lower() != model_vendor.lower()
+    ):
         brand_note = f"Note: this is a {part_vendor} part, while model {model} is {model_vendor}."
 
     if status == "compatible":
@@ -3289,6 +3373,49 @@ def _chat_core():
         for _k, _v in _trusted.items():
             verified_codes.setdefault(_k, _v)  # a typed, verified code still wins
 
+        # Pending ambiguous code from an earlier compatibility turn (neither
+        # verified as model nor part on its own) + a verified model/part now:
+        _compat_pending = (memory.get("compat_pending_code") or "").strip()
+        if _compat_pending:
+            _in_m = (verified_codes.get("model_number") or "").strip()
+            _in_p = (verified_codes.get("part_number") or "").strip()
+            if _in_m and not _in_p and _norm_sku(_in_m) != _norm_sku(_compat_pending):
+                verified_codes["part_number"] = _compat_pending
+            elif _in_p and not _in_m and _norm_sku(_in_p) != _norm_sku(_compat_pending):
+                verified_codes["model_number"] = _compat_pending
+
+        # When we asked for a part number to check compatibility against a held model
+        # (or a compat question names a single new code alongside an existing model),
+        # an unconfirmed code returned under model_number is the part to check —
+        # NEVER reclassify a code that Shopify actually verified as a Model product.
+        _compat_model_ctx = (
+            memory.get("compat_check_model")
+            or (memory.get("entities") or {}).get("model_number")
+            or ""
+        ).strip()
+        _incoming_m = (verified_codes.get("model_number") or "").strip()
+        _incoming_is_verified_model = bool(
+            _incoming_m
+            and is_code_verified_in_catalog(_incoming_m)
+            and get_model_page_info(_incoming_m)
+        )
+        if (
+            _compat_model_ctx
+            and not _compat_pending
+            and not verified_codes.get("part_number")
+            and _incoming_m
+            and not _incoming_is_verified_model
+            and _norm_sku(_incoming_m) != _norm_sku(_compat_model_ctx)
+            and (
+                (
+                    memory.get("compat_check_model")
+                    and not re.search(r"\bmodels?\b", user_message or "", re.I)
+                )
+                or _COMPAT_Q_RE.search(user_message or "")
+            )
+        ):
+            verified_codes["part_number"] = verified_codes.pop("model_number")
+
         # A scanned label is always a MODEL number, never a part number
         if _is_label_scan_message and _scanned.get("model_number"):
             _sm = _scanned["model_number"]
@@ -3820,10 +3947,22 @@ def _chat_core():
             model=selected_model,
             allow_generic=not _existing_flow_pre,
         )
-        # A compatibility check was started last turn ("which model should I check
-        # it against?") and this message brings the model: finish the check.
-        _compat_followup = bool(memory.pop("compat_check_part", None))
-        if _compat_followup and (verified_codes or {}).get("model_number"):
+        # A compatibility check was started last turn (missing model or missing part)
+        # and this message supplies the missing piece: finish the check.
+        _compat_part_followup = bool(memory.pop("compat_check_part", None))
+        _compat_model_followup = bool(memory.pop("compat_check_model", None))
+        _compat_pending_followup = bool(memory.pop("compat_pending_code", None))
+        if (
+            (_compat_part_followup and (verified_codes or {}).get("model_number"))
+            or (_compat_model_followup and (verified_codes or {}).get("part_number"))
+            or (
+                _compat_pending_followup
+                and (
+                    (verified_codes or {}).get("model_number")
+                    or (verified_codes or {}).get("part_number")
+                )
+            )
+        ):
             combined_result["is_compatibility_question"] = True
 
         # Return-policy / order-status questions: answer with an AI-written
@@ -6288,14 +6427,16 @@ def add_to_cart():
 
 @app.route("/track-event", methods=["POST"])
 def track_event():
-    data = request.json
+    data = request.get_json(silent=True) or {}
     session_id: str = session.get("session_id")
+    shop_key = Config.get_active_shop_key() or session.get("shop_key") or None
 
     db.save_product_event(
         session_id=session_id,
         message_id=data.get("message_id"),
         product_id=data.get("product_id"),
         event_type=data.get("event_type"),
+        shop=shop_key,
     )
 
     return {"status": "ok"}
@@ -6469,6 +6610,24 @@ def analytics_login_required(fn):
     return wrapper
 
 
+def _analytics_stores() -> list[dict]:
+    """Return configured store metadata for the analytics store selector."""
+    stores = []
+    for key, cfg in Config.SHOPIFY_STORES.items():
+        store_dom = (cfg.get("store") or "").strip()
+        label = store_dom.split(".")[0] if store_dom else key
+        color = ((cfg.get("theme") or {}).get("primary") or "#0aa6b4").strip()
+        stores.append(
+            {
+                "key": key,
+                "label": label,
+                "domain": store_dom,
+                "color": color,
+            }
+        )
+    return stores
+
+
 @app.route("/analytics")
 def analytics_page():
     resp = app.make_response(
@@ -6476,6 +6635,7 @@ def analytics_page():
             "ai_assistant/analytics.html",
             BASE_URL=BASE_URL,
             authed=bool(session.get("analytics_auth")),
+            ANALYTICS_STORES=_analytics_stores(),
         )
     )
     resp.headers["Cache-Control"] = "no-store"  # don't show dashboard via Back button after logout
@@ -6542,12 +6702,23 @@ def _parse_range_args():
     return range_, None, None
 
 
+def _parse_shop_arg() -> str | None:
+    """Return normalized store key, '_unassigned', or None for all stores."""
+    raw = str(request.args.get("shop") or "").strip().lower()
+    if not raw or raw == "all":
+        return None
+    if raw in ("_unassigned", "unassigned", "none", "legacy"):
+        return "_unassigned"
+    return Config.resolve_shop_key(raw) or raw
+
+
 @app.route("/api/analytics/overview", methods=["GET"])
 @analytics_login_required
 def analytics_overview():
     range_, start, end = _parse_range_args()
+    shop = _parse_shop_arg()
     try:
-        data = db.get_overview(range_, start, end)
+        data = db.get_overview(range_, start, end, shop=shop)
         return jsonify(data)
     except Exception as exc:
         logger.error(f"Analytics overview error: {exc}")
@@ -6575,8 +6746,9 @@ def analytics_ai_calls():
 def analytics_chats():
     range_, start, end = _parse_range_args()
     bucket = request.args.get("bucket", "")
+    shop = _parse_shop_arg()
     try:
-        sessions = db.get_sessions_for_bucket(range_, bucket, start, end)
+        sessions = db.get_sessions_for_bucket(range_, bucket, start, end, shop=shop)
         return jsonify({"sessions": sessions})
     except Exception as exc:
         logger.error(f"Analytics chats error: {exc}")
@@ -6587,8 +6759,9 @@ def analytics_chats():
 @analytics_login_required
 def analytics_cart_events():
     range_, start, end = _parse_range_args()
+    shop = _parse_shop_arg()
     try:
-        data = db.get_cart_events(range_, start, end)
+        data = db.get_cart_events(range_, start, end, shop=shop)
         return jsonify(data)
     except Exception as exc:
         logger.error(f"Analytics cart-events error: {exc}")
@@ -6599,8 +6772,9 @@ def analytics_cart_events():
 @analytics_login_required
 def analytics_click_events():
     range_, start, end = _parse_range_args()
+    shop = _parse_shop_arg()
     try:
-        data = db.get_click_events(range_, start, end)
+        data = db.get_click_events(range_, start, end, shop=shop)
         return jsonify(data)
     except Exception as exc:
         logger.error(f"Analytics click-events error: {exc}")

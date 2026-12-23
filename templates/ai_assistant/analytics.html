@@ -124,7 +124,9 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            height: 68px;
+            min-height: 68px;
+            gap: 16px;
+            flex-wrap: wrap;
             position: sticky;
             top: 0;
             z-index: 50;
@@ -182,7 +184,8 @@
         .header-right {
             display: flex;
             align-items: center;
-            gap: 14px;
+            gap: 12px;
+            flex-wrap: wrap;
         }
 
         .live-dot {
@@ -222,18 +225,21 @@
             }
         }
 
-        /* Range segmented control */
-        .range-tabs {
+        /* Range & Store segmented controls */
+        .range-tabs,
+        .store-tabs {
             display: flex;
             background: var(--surface2);
             border: 1px solid var(--border);
             border-radius: 10px;
             padding: 3px;
             position: relative;
+            gap: 2px;
         }
 
-        .range-tab {
-            padding: 7px 18px;
+        .range-tab,
+        .store-tab {
+            padding: 7px 14px;
             font-size: 12.5px;
             font-weight: 500;
             font-family: var(--font);
@@ -242,20 +248,34 @@
             color: var(--text-dim);
             border-radius: 7px;
             cursor: pointer;
-            transition: color .2s;
+            transition: color .2s, background .2s;
             position: relative;
             z-index: 2;
             letter-spacing: -.005em;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
         }
 
-        .range-tab.active {
+        .range-tab.active,
+        .store-tab.active {
             color: var(--text);
             background: var(--surface);
             box-shadow: var(--shadow-xs), 0 1px 0 rgba(15, 23, 42, .04);
+            font-weight: 600;
         }
 
-        .range-tab:hover:not(.active) {
+        .range-tab:hover:not(.active),
+        .store-tab:hover:not(.active) {
             color: var(--text-mid);
+        }
+
+        .store-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            flex-shrink: 0;
         }
 
         /* ── Layout ─────────────────────────────────────────── */
@@ -266,7 +286,12 @@
         }
 
         .page-title-block {
-            margin-bottom: 36px;
+            margin-bottom: 32px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 16px;
+            flex-wrap: wrap;
         }
 
         .page-title {
@@ -292,6 +317,20 @@
             max-width: 640px;
         }
 
+        .active-store-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 14px;
+            border-radius: 99px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            box-shadow: var(--shadow-xs);
+            font-size: 12.5px;
+            font-weight: 600;
+            color: var(--text-mid);
+        }
+
         .section-label {
             font-size: 10.5px;
             font-weight: 600;
@@ -309,6 +348,115 @@
             flex: 1;
             height: 1px;
             background: linear-gradient(to right, var(--border), transparent);
+        }
+
+        /* ── Store Breakdown Cards ──────────────────────────── */
+        .store-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+            gap: 16px;
+            margin-bottom: 34px;
+        }
+
+        .store-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 20px 22px;
+            box-shadow: var(--shadow-xs);
+            cursor: pointer;
+            transition: transform .2s ease, box-shadow .2s ease, border-color .2s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .store-card:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow);
+            border-color: var(--border-strong);
+        }
+
+        .store-card.active {
+            border-color: var(--store-color, var(--accent));
+            box-shadow: 0 0 0 2px color-mix(in srgb, var(--store-color, var(--accent)) 18%, transparent), var(--shadow);
+        }
+
+        .store-card-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+
+        .store-card-title {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--text);
+        }
+
+        .store-card-domain {
+            font-size: 11px;
+            font-family: var(--mono);
+            color: var(--text-dim);
+            margin-top: 2px;
+        }
+
+        .store-filter-tag {
+            font-size: 10.5px;
+            font-weight: 600;
+            padding: 3px 9px;
+            border-radius: 99px;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            color: var(--text-dim);
+        }
+
+        .store-card.active .store-filter-tag {
+            background: var(--store-color, var(--accent));
+            border-color: var(--store-color, var(--accent));
+            color: #fff;
+        }
+
+        .store-metrics {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+            padding-top: 12px;
+            border-top: 1px dashed var(--border);
+        }
+
+        .store-metric-val {
+            font-size: 16px;
+            font-weight: 700;
+            font-family: var(--mono);
+            color: var(--text);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .store-metric-lbl {
+            font-size: 10px;
+            color: var(--text-dim);
+            margin-top: 2px;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+
+        .store-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 10.5px;
+            font-weight: 600;
+            padding: 3px 9px;
+            border-radius: 99px;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            color: var(--text-mid);
+            white-space: nowrap;
         }
 
         /* ── Stat cards ─────────────────────────────────────── */
@@ -441,37 +589,6 @@
 
         .c-red .stat-icon-wrap svg {
             stroke: var(--red);
-        }
-
-        .stat-trend {
-            font-size: 11px;
-            font-weight: 600;
-            font-family: var(--mono);
-            padding: 4px 9px;
-            border-radius: 99px;
-            background: var(--surface3);
-            color: var(--text-dim);
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            border: 1px solid var(--border);
-        }
-
-        .stat-trend.up {
-            background: rgba(16, 185, 129, .08);
-            color: var(--success);
-            border-color: rgba(16, 185, 129, .18);
-        }
-
-        .stat-trend.down {
-            background: rgba(239, 68, 68, .08);
-            color: var(--danger);
-            border-color: rgba(239, 68, 68, .18);
-        }
-
-        .stat-trend svg {
-            width: 11px;
-            height: 11px;
         }
 
         .stat-num {
@@ -762,14 +879,6 @@
             min-width: 0;
         }
 
-        .session-id-text {
-            font-size: 13.5px;
-            font-weight: 600;
-            font-family: var(--mono);
-            letter-spacing: -.02em;
-            color: var(--text);
-        }
-
         .session-first-msg {
             font-size: 14px;
             font-weight: 600;
@@ -777,7 +886,6 @@
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-            /* long messages end with … */
             max-width: 100%;
         }
 
@@ -796,6 +904,7 @@
             margin-top: 5px;
             font-size: 12px;
             color: var(--text-dim);
+            align-items: center;
         }
 
         .meta-item {
@@ -971,6 +1080,7 @@
             flex-wrap: wrap;
             gap: 14px;
             margin-top: 12px;
+            align-items: center;
         }
 
         .modal-stat {
@@ -1154,7 +1264,6 @@
             gap: 8px;
         }
 
-        /* cart / view-details flags */
         .ev-flag {
             display: inline-flex;
             align-items: center;
@@ -1306,92 +1415,6 @@
             background: var(--border);
         }
 
-        /* Token distribution */
-        .tok-dist {
-            margin-top: 8px;
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-            padding: 10px 12px;
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: 10px;
-        }
-
-        .tok-dist-row {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-size: 10.5px;
-            font-family: var(--mono);
-            color: var(--text-mid);
-        }
-
-        .tok-dist-label {
-            width: 110px;
-            flex-shrink: 0;
-            color: var(--text-dim);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .tok-dist-bar-wrap {
-            flex: 1;
-            height: 6px;
-            background: var(--surface3);
-            border-radius: 99px;
-            overflow: hidden;
-            display: flex;
-            gap: 1px;
-        }
-
-        .tok-dist-bar-in {
-            background: linear-gradient(90deg, var(--blue), #6366f1);
-            height: 100%;
-            border-radius: 99px 0 0 99px;
-            transition: width .3s;
-        }
-
-        .tok-dist-bar-out {
-            background: linear-gradient(90deg, var(--purple), #a855f7);
-            height: 100%;
-            border-radius: 0 99px 99px 0;
-            transition: width .3s;
-        }
-
-        .tok-dist-nums {
-            white-space: nowrap;
-            color: var(--text-dim);
-            min-width: 80px;
-            text-align: right;
-        }
-
-        .tok-dist-legend {
-            display: flex;
-            gap: 12px;
-            margin-top: 4px;
-            padding-top: 6px;
-            border-top: 1px dashed var(--border);
-            font-size: 10px;
-            font-family: var(--mono);
-            color: var(--text-faint);
-        }
-
-        .tok-dist-legend span {
-            display: flex;
-            align-items: center;
-            gap: 5px;
-        }
-
-        .tok-dist-legend i {
-            width: 10px;
-            height: 5px;
-            border-radius: 2px;
-            display: inline-block;
-            flex-shrink: 0;
-        }
-
         /* ── Cart events ─────────────────────────────────────── */
         .cart-section {
             background: var(--surface);
@@ -1487,7 +1510,7 @@
         .cart-table-wrap {
             border-radius: var(--radius-sm);
             border: 1px solid var(--border);
-            overflow: hidden;
+            overflow-x: auto;
         }
 
         .cart-table {
@@ -1537,6 +1560,25 @@
             font-size: 12px;
             color: var(--accent);
             font-weight: 600;
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 2px;
+        }
+
+        .ct-model-badge {
+            display: inline-block;
+            padding: 1px 7px;
+            border-radius: 99px;
+            background: #eef3fc;
+            color: #0046be;
+            font-family: var(--font);
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: .05em;
+            text-transform: uppercase;
+            vertical-align: middle;
         }
 
         .ct-count {
@@ -1577,27 +1619,6 @@
             text-align: right;
         }
 
-        .ct-part {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            min-width: 260px;
-        }
-
-        .ct-thumb {
-            width: 52px;
-            height: 52px;
-            flex: none;
-            object-fit: contain;
-            border-radius: 8px;
-            background: #fff;
-            border: 1px solid var(--border, rgba(128, 128, 128, .25));
-        }
-
-        .ct-thumb--empty {
-            background: var(--surface3);
-        }
-
         .ct-part-title {
             font-size: 13px;
             font-weight: 600;
@@ -1615,26 +1636,6 @@
         .ct-part-link:hover {
             color: var(--accent);
             text-decoration: underline;
-        }
-
-        .ct-link-ico {
-            width: 12px;
-            height: 12px;
-            flex: none;
-            opacity: .6;
-        }
-
-        .ct-part-meta {
-            font-size: 12px;
-            color: var(--text-dim);
-            margin-top: 2px;
-        }
-
-        .ct-part-reason {
-            font-size: 11.5px;
-            color: var(--text-faint);
-            margin-top: 3px;
-            max-width: 420px;
         }
 
         .ct-time {
@@ -1658,15 +1659,17 @@
             .ct-time {
                 display: none;
             }
-        }
 
-        @media(max-width:760px) {
             .stat-cards {
                 grid-template-columns: 1fr;
             }
 
+            .store-metrics {
+                grid-template-columns: repeat(3, 1fr);
+            }
+
             .header {
-                padding: 0 18px;
+                padding: 12px 18px;
             }
 
             .main {
@@ -1674,7 +1677,7 @@
             }
 
             .page-title {
-                font-size: 22px;
+                font-size: 24px;
             }
 
             .sessions-panel-header {
@@ -2160,7 +2163,7 @@
                 errText.textContent = msg;
                 err.classList.add("show");
                 card.classList.remove("shake");
-                void card.offsetWidth;            // restart animation
+                void card.offsetWidth;
                 card.classList.add("shake");
             }
 
@@ -2212,14 +2215,15 @@
         </div>
         <div class="header-right">
             <div class="live-dot"><i></i> LIVE</div>
-            <button class="logout-btn" id="logoutBtn" type="button">
-                <svg viewBox="0 0 24 24">
-                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                    <polyline points="16 17 21 12 16 7" />
-                    <line x1="21" y1="12" x2="9" y2="12" />
-                </svg>
-                Logout
-            </button>
+            <div class="store-tabs" id="storeTabs" aria-label="Filter by store">
+                <button class="store-tab active" data-shop="all">All Stores</button>
+                {% for st in ANALYTICS_STORES %}
+                <button class="store-tab" data-shop="{{ st.key }}">
+                    <span class="store-dot" style="background:{{ st.color }}"></span>
+                    <span>{{ st.label }}</span>
+                </button>
+                {% endfor %}
+            </div>
             <div class="range-wrap">
                 <div class="range-tabs" id="rangeTabs">
                     <button class="range-tab active" data-range="daily">Today</button>
@@ -2245,14 +2249,31 @@
                     </div>
                 </div>
             </div>
+            <button class="logout-btn" id="logoutBtn" type="button">
+                <svg viewBox="0 0 24 24">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                    <polyline points="16 17 21 12 16 7" />
+                    <line x1="21" y1="12" x2="9" y2="12" />
+                </svg>
+                Logout
+            </button>
         </div>
     </header>
 
     <main class="main">
         <div class="page-title-block">
-            <h1 class="page-title">Conversation <span class="accent">Intelligence</span></h1>
-            <p class="page-subtitle">Monitor intent distribution, engagement, and token economics across sessions.</p>
+            <div>
+                <h1 class="page-title">Conversation <span class="accent">Intelligence</span></h1>
+                <p class="page-subtitle">Monitor intent distribution, engagement, and token economics across stores and sessions.</p>
+            </div>
+            <div class="active-store-chip" id="activeStoreChip">
+                <span class="store-dot" id="activeStoreDot" style="background:var(--accent)"></span>
+                <span id="activeStoreLabel">All Stores</span>
+            </div>
         </div>
+
+        <div class="section-label">Store Breakdown</div>
+        <div class="store-cards" id="storeBreakdown"></div>
 
         <div class="section-label">Intent Overview</div>
         <div class="stat-cards">
@@ -2494,7 +2515,7 @@
                     <thead>
                         <tr>
                             <th class="ct-rank">#</th>
-                            <th>Part</th>
+                            <th>Part / Model</th>
                             <th>Clicks</th>
                             <th>Share of Total</th>
                             <th>Last Clicked</th>
@@ -2522,7 +2543,7 @@
                             <circle cx="11" cy="11" r="8" />
                             <line x1="21" y1="21" x2="16.65" y2="16.65" />
                         </svg>
-                        <input type="text" id="sessionSearch" placeholder="Search session ID, intent…">
+                        <input type="text" id="sessionSearch" placeholder="Search session ID, store, intent…">
                     </div>
                     <span class="badge-count" id="sessionsCount">—</span>
                 </div>
@@ -2564,7 +2585,8 @@
             generic_product: {label: "Generic Product", color: "#f59e0b"},
             fallback: {label: "Fallback", color: "#f43f5e"},
         };
-        const BASE_URL = "{{BASE_URL}}"
+        const BASE_URL = "{{BASE_URL}}";
+        const STORES = {{ ANALYTICS_STORES | tojson }};
 
         /* ── auth: if the session expires, any API call returns 401 → back to login ── */
         const _origFetch = window.fetch.bind(window);
@@ -2578,17 +2600,23 @@
             window.location.reload();
         });
 
-        let currentRange = "daily", currentSessions = [], chart = null;
+        let currentRange = "daily", currentShop = "all", currentSessions = [], chart = null;
         let customStart = "", customEnd = "";
-        const rangeQS = r => r === "custom"
-            ? `range=custom&start=${customStart}&end=${customEnd}`
-            : `range=${r}`;
+        const rangeQS = r => {
+            const base = r === "custom"
+                ? `range=custom&start=${customStart}&end=${customEnd}`
+                : `range=${r}`;
+            return currentShop && currentShop !== "all"
+                ? `${base}&shop=${encodeURIComponent(currentShop)}`
+                : base;
+        };
         // Today, or a custom range of a single day → hourly chart; otherwise daily
         const isHourly = () => currentRange === "daily" || (currentRange === "custom" && customStart === customEnd);
 
         /* ── utils ── */
         const fmt = n => (n == null ? "—" : Number(n).toLocaleString());
         const esc = s => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        const escA = s => esc(s).replace(/"/g, "&quot;");
         function fmtDur(s) {
             if (!s) return "0s";
             const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
@@ -2598,12 +2626,11 @@
         }
         function fmtTime(str) {
             if (!str) return "";
-            // expected: "YYYY-MM-DD HH:MM:SS" (also accepts ISO "T")
             const m = String(str).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
             const d = m
                 ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])
-                : new Date(str);                       // fallback for any other format
-            if (isNaN(d.getTime())) return "";         // never show "Invalid Date"
+                : new Date(str);
+            if (isNaN(d.getTime())) return "";
             return d.toLocaleString(undefined, {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
         }
         const ik = k => INTENTS[k] ? k : "fallback";
@@ -2621,14 +2648,100 @@
             chevr: `<svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>`,
         };
 
+        function storeBadge(label, color) {
+            if (!label) return "";
+            return `<span class="store-pill"><span class="store-dot" style="background:${escA(color || "#6b8493")}"></span>${esc(label)}</span>`;
+        }
+
+        function syncStoreUI() {
+            document.querySelectorAll(".store-tab").forEach(btn => {
+                btn.classList.toggle("active", btn.dataset.shop === currentShop);
+            });
+            const found = STORES.find(s => s.key === currentShop);
+            const dot = document.getElementById("activeStoreDot");
+            const lbl = document.getElementById("activeStoreLabel");
+            if (currentShop === "all") {
+                dot.style.background = "var(--accent)";
+                lbl.textContent = "All Stores";
+            } else if (currentShop === "_unassigned") {
+                dot.style.background = "#6b8493";
+                lbl.textContent = "Unassigned (Legacy)";
+            } else if (found) {
+                dot.style.background = found.color || "var(--accent)";
+                lbl.textContent = `${found.label} (${found.domain || found.key})`;
+            } else {
+                dot.style.background = "var(--accent)";
+                lbl.textContent = currentShop;
+            }
+        }
+
+        function selectShop(shopKey) {
+            const next = shopKey || "all";
+            currentShop = (next !== "all" && currentShop === next) ? "all" : next;
+            syncStoreUI();
+            loadDashboard(currentRange);
+        }
+
+        function ensureExtraStoreTab(list) {
+            const tabs = document.getElementById("storeTabs");
+            const hasUnassigned = (list || []).some(s => s.shop === "_unassigned");
+            let unBtn = tabs.querySelector('[data-shop="_unassigned"]');
+            if (hasUnassigned && !unBtn) {
+                unBtn = document.createElement("button");
+                unBtn.className = "store-tab";
+                unBtn.dataset.shop = "_unassigned";
+                unBtn.innerHTML = `<span class="store-dot" style="background:#6b8493"></span><span>Unassigned</span>`;
+                unBtn.addEventListener("click", () => selectShop("_unassigned"));
+                tabs.appendChild(unBtn);
+            } else if (!hasUnassigned && unBtn) {
+                if (currentShop === "_unassigned") currentShop = "all";
+                unBtn.remove();
+            }
+        }
+
+        function renderStoreBreakdown(list) {
+            ensureExtraStoreTab(list);
+            const box = document.getElementById("storeBreakdown");
+            if (!list || !list.length) {
+                box.innerHTML = `<div class="store-card" style="cursor:default"><div class="store-card-title">No store data in this period.</div></div>`;
+                return;
+            }
+            box.innerHTML = list.map(st => {
+                const isAct = currentShop === st.shop;
+                return `
+                  <div class="store-card${isAct ? " active" : ""}" style="--store-color:${escA(st.color || "#0aa6b4")}" onclick="selectShop('${escA(st.shop)}')">
+                    <div class="store-card-head">
+                      <div>
+                        <div class="store-card-title">
+                          <span class="store-dot" style="background:${escA(st.color || "#0aa6b4")}"></span>
+                          <span>${esc(st.label || st.shop)}</span>
+                        </div>
+                        ${st.domain ? `<div class="store-card-domain">${esc(st.domain)}</div>` : ""}
+                      </div>
+                      <span class="store-filter-tag">${isAct ? "Filtered" : "Filter"}</span>
+                    </div>
+                    <div class="store-metrics">
+                      <div><div class="store-metric-val">${fmt(st.sessions)}</div><div class="store-metric-lbl">Sessions</div></div>
+                      <div><div class="store-metric-val">${fmt(st.messages)}</div><div class="store-metric-lbl">Messages</div></div>
+                      <div><div class="store-metric-val">${fmt(st.cart_clicks)}</div><div class="store-metric-lbl">Add to Cart</div></div>
+                      <div><div class="store-metric-val">${fmt(st.view_clicks)}</div><div class="store-metric-lbl">View Clicks</div></div>
+                      <div><div class="store-metric-val">${fmt(st.tokens_total)}</div><div class="store-metric-lbl">Tokens</div></div>
+                    </div>
+                  </div>
+                `;
+            }).join("");
+        }
+
         /* ── dashboard ── */
         async function loadDashboard(range) {
             currentRange = range;
+            syncStoreUI();
             const subs = {daily: "Hourly breakdown — today", weekly: "Daily breakdown — this week", monthly: "Daily breakdown — this month"};
             subs.custom = customStart === customEnd
                 ? `Hourly breakdown — ${customStart}`
                 : `Daily breakdown — ${customStart} to ${customEnd}`;
-            document.getElementById("chartSubLabel").textContent = subs[range] || "";
+            const activeName = document.getElementById("activeStoreLabel").textContent;
+            document.getElementById("chartSubLabel").textContent = `${subs[range] || ""} · ${activeName}`;
             Object.keys(INTENTS).forEach(k => {document.getElementById(`cnt-${k}`).textContent = "—";});
             const wrap = document.querySelector(".chart-wrap");
             wrap.classList.toggle("tall", !isHourly());
@@ -2638,6 +2751,8 @@
                 const data = await res.json();
                 if (!data || data.status !== "success") return;
 
+                renderStoreBreakdown(data.store_breakdown || []);
+
                 const c = data.scenario_counts || {};
                 Object.keys(INTENTS).forEach(k => {
                     document.getElementById(`cnt-${k}`).textContent = fmt(c[k] || 0);
@@ -2646,13 +2761,12 @@
                 renderChart(data.intent_timeseries || {labels: [], series: {}});
 
                 await loadSessions("");
-                loadCartEvents(range);  // add-to-cart events
-                loadClickEvents(range); // View details clicks
+                loadCartEvents(range);
+                loadClickEvents(range);
             } catch (e) {console.error(e);}
         }
 
         async function loadCartEvents(range) {
-            // reset to loading state
             ["cartTotal", "cartUniqueProducts", "cartUniqueSessions"].forEach(id => {
                 document.getElementById(id).textContent = "—";
             });
@@ -2703,22 +2817,25 @@
             }
         }
 
-
-        /* ── part cell: title (link) + part number ── */
-        const escA = s => esc(s).replace(/"/g, "&quot;");
+        /* ── part / model cell: title (link) + part or model number + store badge ── */
         function partCell(p) {
             const d = p.details || {};
+            const isModel = String(d.product_type || "").trim().toLowerCase() === "model";
             const num = d.sku || p.product_id || "unknown";
             const title = d.title || "";
             const url = /^https?:\/\//i.test(d.url || "") ? d.url : "";
             const titleHtml = !title ? "" : (url
                 ? `<a class="ct-part-link" href="${escA(url)}" target="_blank" rel="noopener noreferrer">${esc(title)}</a>`
                 : esc(title));
+            const kindBadge = isModel ? `<span class="ct-model-badge">Model</span>` : "";
+            const numLabel = isModel ? "Model number" : "Part number";
+            const stBadge = currentShop === "all" && p.shop_label ? storeBadge(p.shop_label, p.shop_color) : "";
             return `<div class="ct-part-info">
           ${titleHtml ? `<div class="ct-part-title">${titleHtml}</div>` : ""}
-          <div class="ct-pid">Part number : ${esc(num)}</div>
+          <div class="ct-pid">${kindBadge}<span>${numLabel} : ${esc(num)}</span>${stBadge}</div>
         </div>`;
         }
+
         /* ── view-details click events ── */
         async function loadClickEvents(range) {
             ["clickTotal", "clickUniqueProducts", "clickUniqueSessions"].forEach(id => {
@@ -2787,10 +2904,8 @@
             if (chart) chart.destroy();
             const rawLabels = data.labels || [];
             const fmtLabels = rawLabels.map(l => fmtChartLabel(l, currentRange));
-
             const isMultiDay = !isHourly();
 
-            // Build gradient fills
             const makeGrad = (hex) => {
                 const g = ctx.createLinearGradient(0, 0, 0, 280);
                 g.addColorStop(0, hex + "33");
@@ -2798,7 +2913,6 @@
                 return g;
             };
 
-            // One line per intent for every range (Today / This Week / This Month)
             let datasets = Object.keys(INTENTS).map(k => ({
                 label: INTENTS[k].label,
                 data: (data.series || {})[k] || [],
@@ -2900,12 +3014,15 @@
                 const tOut = (s.messages || []).reduce((a, m) => a + (m.tokens_output || 0), 0);
                 const tTot = s.tokens_total || (tIn + tOut);
                 const firstMsg = ((s.messages || [])[0]?.user_message || "").trim();
+                const stPill = storeBadge(s.shop_label || "Unassigned", s.shop_color);
+                const searchTxt = [s.session_id, k, s.shop, s.shop_label, firstMsg].filter(Boolean).join(" ").toLowerCase();
                 return `
-      <div class="session-row" data-search="${esc((s.session_id + ' ' + k + ' ' + firstMsg).toLowerCase())}" onclick="openModal(${i})">
+      <div class="session-row" data-search="${escA(searchTxt)}" onclick="openModal(${i})">
         <span class="intent-pill ${k}">${INTENTS[k].label}</span>
         <div class="session-main">
           <div class="session-first-msg" title="${escA(firstMsg)}">${esc(firstMsg) || "(no message)"}</div>
           <div class="session-meta-row">
+            ${stPill}
             <span class="meta-item">${ico.msg}${s.message_count} msg${s.message_count !== 1 ? "s" : ""}</span>
             <span class="meta-item">${ico.clock}${fmtDur(s.duration_seconds)}</span>
             <span class="meta-item">${ico.cal}${fmtTime(s.first_message_at)}</span>
@@ -2922,6 +3039,12 @@
       </div>
     `;
             }).join("");
+            const q = document.getElementById("sessionSearch").value.trim().toLowerCase();
+            if (q) {
+                document.querySelectorAll(".session-row").forEach(row => {
+                    row.style.display = row.dataset.search.includes(q) ? "" : "none";
+                });
+            }
         }
 
         /* ── search filter ── */
@@ -2943,6 +3066,7 @@
 
             document.getElementById("modalTitle").innerHTML =
                 `<span class="intent-pill ${k}" style="font-size:10px;vertical-align:middle">${INTENTS[k].label}</span>
+    ${storeBadge(s.shop_label || "Unassigned", s.shop_color)}
     <span style="font-family:var(--mono);font-size:13px">${s.session_id.slice(0, 8)}…</span>`;
             document.getElementById("modalSub").textContent = `${fmtTime(s.first_message_at)}  →  ${fmtTime(s.last_message_at)}`;
             document.getElementById("modalStats").innerHTML = `
@@ -2976,66 +3100,13 @@
                 let prods = [];
                 try {prods = typeof m.products === "string" ? JSON.parse(m.products) : (m.products || []);} catch { }
                 const seen = new Set();
-                const uniq = prods.filter(p => {const k = p.sku || p.product_id; if (seen.has(k)) return false; seen.add(k); return true;});
-
-                const msgCount = msgs.length || 1;
-                let calls = aiCallsMap[String(m.id)] || [];
-                if (!calls.length && orphanCalls.length) {
-                    const chunkSize = Math.ceil(orphanCalls.length / msgCount);
-                    calls = orphanCalls.slice(idx * chunkSize, (idx + 1) * chunkSize);
-                    if (idx === msgCount - 1 && calls.length === 0) calls = orphanCalls.slice(idx * chunkSize);
-                }
-                let tokNote = "";
-                if (calls.length) {
-                    const maxTot = Math.max(...calls.map(c => (c.tokens_input || 0) + (c.tokens_output || 0)), 1);
-                    const rows = calls.map(c => {
-                        const tin = c.tokens_input || 0, tout = c.tokens_output || 0;
-                        const wIn = Math.round((tin / maxTot) * 100);
-                        const wOut = Math.round((tout / maxTot) * 100);
-                        const label = (c.call_type || "call").replace(/_/g, " ");
-                        return `<div class="tok-dist-row">
-          <span class="tok-dist-label" title="${esc(label)}">${esc(label)}</span>
-          <span class="tok-dist-bar-wrap">
-            <span class="tok-dist-bar-in"  style="width:${wIn}%"></span>
-            <span class="tok-dist-bar-out" style="width:${wOut}%"></span>
-          </span>
-          <span class="tok-dist-nums">${fmt(tin)} / ${fmt(tout)}</span>
-        </div>`;
-                    }).join("");
-                    const totalIn = calls.reduce((a, c) => a + (c.tokens_input || 0), 0);
-                    const totalOut = calls.reduce((a, c) => a + (c.tokens_output || 0), 0);
-                    tokNote = `<div class="tok-dist">
-        ${rows}
-        <div class="tok-dist-legend">
-          <span><i style="background:var(--blue)"></i>input</span>
-          <span><i style="background:var(--purple)"></i>output</span>
-          <span style="margin-left:auto">total: ${fmt(totalIn + totalOut)}</span>
-        </div>
-      </div>`;
-                } else {
-                    const tin = m.tokens_input || 0, tout = m.tokens_output || 0;
-                    const ttot = tin + tout;
-                    if (tin || tout) {
-                        const maxBar = Math.max(tin, tout, 1);
-                        const wIn = Math.round((tin / maxBar) * 80);
-                        const wOut = Math.round((tout / maxBar) * 80);
-                        tokNote = `<div class="tok-dist">
-          <div class="tok-dist-row">
-            <span class="tok-dist-label">input</span>
-            <span class="tok-dist-bar-wrap"><span class="tok-dist-bar-in" style="width:${wIn}%"></span></span>
-            <span class="tok-dist-nums">${fmt(tin)}</span>
-          </div>
-          <div class="tok-dist-row">
-            <span class="tok-dist-label">output</span>
-            <span class="tok-dist-bar-wrap"><span class="tok-dist-bar-out" style="width:${wOut}%"></span></span>
-            <span class="tok-dist-nums">${fmt(tout)}</span>
-          </div>
-          <div class="tok-dist-legend"><span style="margin-left:auto">total: ${fmt(ttot)}</span></div>
-        </div>`;
-                    } else {
-                        tokNote = `<div style="font-size:10px;color:var(--text-faint);font-family:var(--mono);margin-top:6px;opacity:.6">no token data</div>`;
-                    }
-                }
+                const uniq = prods.filter(p => {
+                    if (p.source === "model_page" || String(p.product_type || "").toLowerCase() === "model") return false;
+                    const k = p.sku || p.product_id;
+                    if (seen.has(k)) return false;
+                    seen.add(k);
+                    return true;
+                });
 
                 html += `
       <div class="bw user">
@@ -3053,7 +3124,6 @@
             ${uniq.length ? renderProds(uniq, evMap, idx) : ""}
           </div>
           <div class="b-meta"><span>${fmtTime(m.created_at)}</span></div>
-            ${/* tokNote */ ""}
         </div>
       </div>
     `;
@@ -3079,8 +3149,6 @@
                 + (view ? `<span class="ev-flag view">👁 ${view} details viewed</span>` : "");
         }
 
-        // Puts each click on ONE product in ONE turn: the latest turn
-        // (at or before the click) that showed that product.
         function mapEventsToTurns(s) {
             const out = {};
             const msgs = s.messages || [];
@@ -3138,6 +3206,15 @@
         function closeModal() {document.getElementById("modal").classList.remove("open");}
         document.getElementById("modal").addEventListener("click", e => {if (e.target === e.currentTarget) closeModal();});
         document.addEventListener("keydown", e => {if (e.key === "Escape") closeModal();});
+
+        /* ── store tabs ── */
+        document.querySelectorAll(".store-tab").forEach(btn => {
+            btn.addEventListener("click", () => {
+                currentShop = btn.dataset.shop || "all";
+                syncStoreUI();
+                loadDashboard(currentRange);
+            });
+        });
 
         /* ── range tabs + custom date picker ── */
         const pop = document.getElementById("datePop"), dErr = document.getElementById("dateErr");

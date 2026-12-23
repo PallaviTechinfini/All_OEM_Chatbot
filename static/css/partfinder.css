@@ -4186,6 +4186,37 @@
     transform-origin: center center;
 }
 
+.model-popup-picker {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    background: #ffffff;
+}
+
+.model-popup-picker .pf-plate__opts {
+    grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+}
+
+.model-popup-change {
+    flex: none;
+    background: transparent;
+    border: 1px solid var(--fg-line2, #cbd5e1);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--fg-blue, #1360C5);
+    cursor: pointer;
+}
+
+.model-popup-change:hover {
+    border-color: var(--fg-blue, #1360C5);
+    background: var(--fg-blue-hover, #F1F6FE);
+}
+
 .model-popup-zoom-bar {
     display: flex;
     align-items: center;

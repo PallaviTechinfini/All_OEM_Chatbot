@@ -82,11 +82,14 @@ def _build_theme_tokens(primary: str, accent: str) -> dict[str, str | bool]:
             "accent_hover_bg": "#FBE6E2",
             "accent_hover_line": "#E8BDB4",
             "accent_active_bg": "#FBE0DB",
+            "accent_shadow_soft": "rgba(210, 43, 0, .12)",
+            "accent_shadow": "rgba(210, 43, 0, .25)",
             "accent_ink": "#FFFFFF",
             "launcher_bg": "#0F766E",
         }
 
     pr, pg, pb = _hex_to_rgb(p)
+    ar, ag, ab = _hex_to_rgb(a)
     # Darken light/bright accents (e.g. gold) when rendered on light cream backgrounds.
     accent_text = _mix_hex(a, "#000000", 0.25) if _relative_luminance(a) > 0.35 else a
     return {
@@ -112,6 +115,8 @@ def _build_theme_tokens(primary: str, accent: str) -> dict[str, str | bool]:
         "accent_hover_bg": _mix_hex(a, "#FFFFFF", 0.86),
         "accent_hover_line": _mix_hex(a, "#FFFFFF", 0.60),
         "accent_active_bg": _mix_hex(a, "#FFFFFF", 0.80),
+        "accent_shadow_soft": f"rgba({ar}, {ag}, {ab}, .14)",
+        "accent_shadow": f"rgba({ar}, {ag}, {ab}, .28)",
         "accent_ink": "#FFFFFF",
         "launcher_bg": p,
     }

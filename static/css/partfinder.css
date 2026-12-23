@@ -3082,7 +3082,7 @@
     align-items: center !important;
     gap: 8px !important;
     background: #ffffff !important;
-    border: 1px solid #fee2e2 !important;
+    border: 1px solid var(--pf-ov-accent-line, #fee2e2) !important;
     border-radius: 10px !important;
     padding: 4px 6px 4px 8px !important;
     height: 42px !important;
@@ -3091,7 +3091,7 @@
 
 .pf-box.input-wrapper:focus-within {
     border-color: var(--pf-ov-accent, #d22b00) !important;
-    box-shadow: 0 0 0 2px rgba(210, 43, 0, 0.12) !important;
+    box-shadow: 0 0 0 2px var(--pf-ov-accent-shadow-soft, rgba(210, 43, 0, 0.12)) !important;
 }
 
 .scan-btn {
@@ -3234,7 +3234,7 @@
     width: 13px !important;
     height: 13px !important;
     border: 2px solid #cbd5e1 !important;
-    border-top-color: #ef4444 !important;
+    border-top-color: var(--pf-ov-accent, #ef4444) !important;
     border-radius: 50% !important;
     animation: pfSpin 0.8s linear infinite !important;
     flex: none !important;
@@ -3247,8 +3247,8 @@
 }
 
 .pf-status.pf-status--scanning i {
-    background: #ef4444 !important;
-    box-shadow: 0 0 8px #ef4444 !important;
+    background: var(--pf-ov-accent, #ef4444) !important;
+    box-shadow: 0 0 8px var(--pf-ov-accent, #ef4444) !important;
     animation: pfPulse 0.6s infinite alternate !important;
 }
 
@@ -3430,7 +3430,7 @@
     border-color: var(--pf-ov-accent-line, #fca5a5) !important;
     color: var(--pf-ov-accent-text, #d22b00) !important;
     transform: translateY(-1px) !important;
-    box-shadow: 0 3px 8px rgba(210, 43, 0, 0.12) !important;
+    box-shadow: 0 3px 8px var(--pf-ov-accent-shadow-soft, rgba(210, 43, 0, 0.12)) !important;
 }
 
 .qcard-opt:active,
@@ -3444,7 +3444,7 @@
     border-color: var(--pf-ov-accent, #d22b00) !important;
     color: #ffffff !important;
     font-weight: 700 !important;
-    box-shadow: 0 2px 6px rgba(210, 43, 0, 0.25) !important;
+    box-shadow: 0 2px 6px var(--pf-ov-accent-shadow, rgba(210, 43, 0, 0.25)) !important;
 }
 
 .qcard-opt.other-active {
@@ -5311,7 +5311,8 @@ body.hide-pricing .pf-card__actions {
     border: 1px solid #E4E7EC;
 }
 
-#chat-section .pfx-plate__img {
+#chat-section .pfx-plate__img,
+#chat-section .pfx-plate svg.pfx-plate__img {
     width: 34px;
     height: 34px;
     object-fit: contain;

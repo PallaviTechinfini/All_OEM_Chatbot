@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;500;600;700;800;900&family=Raleway:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/partfinder.css', v=27) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/partfinder.css', v=28) }}">
     {% if STORE_THEME and not STORE_THEME.is_default %}
     <style id="pf-store-theme">
         :root,
@@ -49,6 +49,8 @@
             --pf-ov-accent-text: {{ STORE_THEME.accent_text }};
             --pf-ov-accent-wash: {{ STORE_THEME.accent_wash }};
             --pf-ov-accent-line: {{ STORE_THEME.accent_line }};
+            --pf-ov-accent-shadow-soft: {{ STORE_THEME.accent_shadow_soft }};
+            --pf-ov-accent-shadow: {{ STORE_THEME.accent_shadow }};
             --pf-ov-link: {{ STORE_THEME.primary }};
         }
     </style>
@@ -5069,15 +5071,91 @@
             function effModel() {return String(S.model || S.altModel || "").trim();}
 
             const APP_ICON_BASE = "{{ url_for('static', filename='icons/') }}";
+            const PF_IS_DEFAULT_THEME = {{ 'true' if (not STORE_THEME or STORE_THEME.is_default) else 'false' }};
+            const APP_THEMED_SVGS = {
+                refrigerator: `<svg class="pfx-plate__img" viewBox="0 0 34 34" aria-hidden="true">
+                    <path d="M5 4a2.5 2.5 0 0 1 2.5-2.5H19A2.5 2.5 0 0 1 21.5 4v7.2H5V4Zm2.8 1.8v3.2h1.6V5.8H7.8Z" fill="var(--fg-red, #CA1C00)"/>
+                    <path d="M5 13h16.5v1.6a6.5 6.5 0 0 0 0 11.8v2.1A2 2 0 0 1 19.5 30.5H19v1.8h-2.2v-1.8H9.7v1.8H7.5v-1.8H7A2 2 0 0 1 5 28.5V13Z" fill="var(--fg-red, #CA1C00)"/>
+                    <g stroke="var(--fg-blue, #1360C5)" stroke-width="2" stroke-linecap="round">
+                        <line x1="25.5" y1="15" x2="25.5" y2="26"/>
+                        <line x1="20.7" y1="17.8" x2="30.3" y2="23.2"/>
+                        <line x1="30.3" y1="17.8" x2="20.7" y2="23.2"/>
+                    </g>
+                </svg>`,
+                washer: `<svg class="pfx-plate__img" viewBox="0 0 34 34" aria-hidden="true">
+                    <rect x="4" y="2.5" width="26" height="29" rx="3.5" fill="var(--fg-red, #CA1C00)"/>
+                    <circle cx="9.2" cy="6.6" r="1.4" fill="#fff"/>
+                    <circle cx="13.8" cy="6.6" r="1.4" fill="#fff"/>
+                    <circle cx="17" cy="19.8" r="8" fill="#fff"/>
+                    <path d="M11 20.5c1.5-1.2 3-.6 4.5.4s3 1 4.5 0 2.4-.9 3-.3A6.2 6.2 0 0 1 17 26a6.2 6.2 0 0 1-6-5.5Z" fill="var(--fg-blue, #1360C5)"/>
+                </svg>`,
+                dryer: `<svg class="pfx-plate__img" viewBox="0 0 34 34" aria-hidden="true">
+                    <path d="M4 6a3.5 3.5 0 0 1 3.5-3.5h19A3.5 3.5 0 0 1 30 6v3.4H4V6Zm5.2 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Zm4.8.4a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8Zm3 0a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8Zm3 0a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8Zm4.8-.4a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Z" fill="var(--fg-red, #CA1C00)"/>
+                    <rect x="4" y="11" width="26" height="20.5" rx="3" fill="var(--fg-red, #CA1C00)"/>
+                    <circle cx="17" cy="21.2" r="7.4" fill="#fff"/>
+                    <g fill="none" stroke="var(--fg-blue, #1360C5)" stroke-width="1.9" stroke-linecap="round">
+                        <path d="M13 17.5c1.1 1.4-1.1 2.8 0 4.2s-1.1 2.4 0 3.3"/>
+                        <path d="M17 17.5c1.1 1.4-1.1 2.8 0 4.2s-1.1 2.4 0 3.3"/>
+                        <path d="M21 17.5c1.1 1.4-1.1 2.8 0 4.2s-1.1 2.4 0 3.3"/>
+                    </g>
+                </svg>`,
+                microwave: `<svg class="pfx-plate__img" viewBox="0 0 34 34" aria-hidden="true">
+                    <rect x="2.5" y="7" width="29" height="19.5" rx="3" fill="var(--fg-red, #CA1C00)"/>
+                    <rect x="6" y="26.5" width="4.5" height="2" rx="1" fill="var(--fg-red, #CA1C00)"/>
+                    <rect x="23.5" y="26.5" width="4.5" height="2" rx="1" fill="var(--fg-red, #CA1C00)"/>
+                    <rect x="5" y="9.8" width="18" height="13.8" rx="1.8" fill="#fff"/>
+                    <rect x="25.2" y="10.2" width="4" height="1.5" rx=".75" fill="#fff"/>
+                    <rect x="25.2" y="13.2" width="4" height="1.5" rx=".75" fill="#fff"/>
+                    <rect x="25.2" y="16.2" width="4" height="1.5" rx=".75" fill="#fff"/>
+                    <circle cx="27.2" cy="21" r="1.5" fill="#fff"/>
+                    <path d="M8.5 19.8h11l-1.3 2H9.8l-1.3-2Z" fill="var(--fg-blue, #1360C5)"/>
+                    <g fill="none" stroke="var(--fg-blue, #1360C5)" stroke-width="1.6" stroke-linecap="round">
+                        <path d="M11 11.8c.9 1.2-.9 2.4 0 3.6s-.9 2 0 2.6"/>
+                        <path d="M14 11.8c.9 1.2-.9 2.4 0 3.6s-.9 2 0 2.6"/>
+                        <path d="M17 11.8c.9 1.2-.9 2.4 0 3.6s-.9 2 0 2.6"/>
+                    </g>
+                </svg>`,
+                oven: `<svg class="pfx-plate__img" viewBox="0 0 34 34" aria-hidden="true">
+                    <rect x="7" y="2.5" width="7" height="2" rx="1" fill="var(--fg-red, #CA1C00)"/>
+                    <rect x="20" y="2.5" width="7" height="2" rx="1" fill="var(--fg-red, #CA1C00)"/>
+                    <path d="M4.5 7.5A3.5 3.5 0 0 1 8 4h18a3.5 3.5 0 0 1 3.5 3.5v22A2 2 0 0 1 27.5 31.5H25l-1.6-2H10.6L9 31.5H6.5a2 2 0 0 1-2-2v-22Z" fill="var(--fg-red, #CA1C00)"/>
+                    <rect x="7.5" y="7" width="19" height="4.4" rx="2.2" fill="#fff"/>
+                    <circle cx="10.2" cy="9.2" r="1.1" fill="var(--fg-blue, #1360C5)"/>
+                    <circle cx="13.5" cy="9.2" r="1.1" fill="var(--fg-blue, #1360C5)"/>
+                    <circle cx="16.8" cy="9.2" r="1.1" fill="var(--fg-blue, #1360C5)"/>
+                    <rect x="19.6" y="8.2" width="4.8" height="2" rx="1" fill="var(--fg-blue, #1360C5)"/>
+                    <rect x="7.5" y="14" width="19" height="12.5" rx="1.8" fill="#fff"/>
+                    <rect x="10.2" y="16.2" width="13.6" height="2.2" rx="1.1" fill="var(--fg-blue, #1360C5)"/>
+                </svg>`,
+                dishwasher: `<svg class="pfx-plate__img" viewBox="0 0 34 34" aria-hidden="true">
+                    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h21A2.5 2.5 0 0 1 30 5.5v21.3a1.5 1.5 0 0 1-1.5 1.5h-23A1.5 1.5 0 0 1 4 26.8V5.5Z" fill="var(--fg-red, #CA1C00)"/>
+                    <rect x="5" y="29.5" width="24" height="2.2" rx="1" fill="var(--fg-red, #CA1C00)"/>
+                    <circle cx="7.4" cy="5.8" r="1" fill="#fff"/>
+                    <circle cx="10.4" cy="5.8" r="1" fill="#fff"/>
+                    <circle cx="13.4" cy="5.8" r="1" fill="#fff"/>
+                    <rect x="20.5" y="5" width="6.5" height="1.6" rx=".8" fill="#fff"/>
+                    <rect x="6.5" y="8.5" width="21" height="17.5" rx="1.6" fill="#fff"/>
+                    <rect x="9" y="10.2" width="16" height="1.6" rx=".8" fill="var(--fg-red, #CA1C00)"/>
+                    <path d="M11 13l.5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3-1.3-.5 1.3-.5.5-1.3Zm3.5-1l.4.9.9.4-.9.4-.4.9-.4-.9-.9-.4.9-.4.4-.9Z" fill="var(--fg-blue, #1360C5)"/>
+                    <path d="M8.8 18.2h6.8a3.4 3.4 0 0 1-6.8 0Zm0 2.8h6.8a3.4 3.4 0 0 1-6.8 0Z" fill="var(--fg-blue, #1360C5)"/>
+                    <circle cx="20.8" cy="19.6" r="4.6" fill="var(--fg-blue, #1360C5)"/>
+                    <circle cx="20.8" cy="19.6" r="2.7" fill="#fff"/>
+                    <circle cx="20.8" cy="19.6" r="1.4" fill="var(--fg-blue, #1360C5)"/>
+                </svg>`,
+            };
             function applianceIcon(app) {
                 const a = String(app || "").toLowerCase();
+                let kind = "";
                 let f = "";
-                if (/refrigerator|fridge/.test(a)) f = "app-refrigerator.png";
-                else if (/washer|washing/.test(a)) f = "app-washer.png";
-                else if (/dryer/.test(a)) f = "app-dryer.png";
-                else if (/microwave/.test(a)) f = "app-microwave.png";
-                else if (/oven|range|stove/.test(a)) f = "app-oven.png";
-                else if (/dishwasher/.test(a)) f = "app-dishwasher.png";
+                if (/refrigerator|fridge/.test(a)) {kind = "refrigerator"; f = "app-refrigerator.png";}
+                else if (/washer|washing/.test(a)) {kind = "washer"; f = "app-washer.png";}
+                else if (/dryer/.test(a)) {kind = "dryer"; f = "app-dryer.png";}
+                else if (/microwave/.test(a)) {kind = "microwave"; f = "app-microwave.png";}
+                else if (/oven|range|stove/.test(a)) {kind = "oven"; f = "app-oven.png";}
+                else if (/dishwasher/.test(a)) {kind = "dishwasher"; f = "app-dishwasher.png";}
+                if (kind && !PF_IS_DEFAULT_THEME && APP_THEMED_SVGS[kind]) {
+                    return APP_THEMED_SVGS[kind];
+                }
                 return f ? `<img class="pfx-plate__img" src="${APP_ICON_BASE}${f}" alt="">` : ic("label", 22);
             }
 

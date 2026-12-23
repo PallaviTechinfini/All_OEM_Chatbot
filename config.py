@@ -15,6 +15,107 @@ _active_shopify_store_var: ContextVar[str] = ContextVar(
     "active_shopify_store", default=""
 )
 
+_FALLBACK_PRIMARY_COLOR = "#1360C5"
+_FALLBACK_ACCENT_COLOR = "#CA1C00"
+
+
+def _normalize_hex(value: str | None, fallback: str) -> str:
+    """Normalize a 6-digit hex color string, returning fallback if invalid."""
+    raw = str(value or "").strip()
+    if not raw.startswith("#"):
+        raw = f"#{raw}" if raw else ""
+    if len(raw) == 7:
+        try:
+            int(raw[1:], 16)
+            return raw.upper()
+        except ValueError:
+            pass
+    return fallback.upper()
+
+
+def _hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
+    h = hex_color.lstrip("#")
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+
+def _mix_hex(hex_a: str, hex_b: str, weight_b: float) -> str:
+    """Blend two #RRGGBB colors where weight_b in [0, 1] pulls toward hex_b."""
+    ra, ga, ba = _hex_to_rgb(hex_a)
+    rb, gb, bb = _hex_to_rgb(hex_b)
+    w = max(0.0, min(1.0, float(weight_b)))
+    r = round(ra * (1.0 - w) + rb * w)
+    g = round(ga * (1.0 - w) + gb * w)
+    b = round(ba * (1.0 - w) + bb * w)
+    return f"#{r:02X}{g:02X}{b:02X}"
+
+
+def _relative_luminance(hex_color: str) -> float:
+    r, g, b = (c / 255.0 for c in _hex_to_rgb(hex_color))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _build_theme_tokens(primary: str, accent: str) -> dict[str, str | bool]:
+    """Build complete UI theme tokens while preserving exact Spark defaults."""
+    p = _normalize_hex(primary, _FALLBACK_PRIMARY_COLOR)
+    a = _normalize_hex(accent, _FALLBACK_ACCENT_COLOR)
+    if p == _FALLBACK_PRIMARY_COLOR and a == _FALLBACK_ACCENT_COLOR:
+        return {
+            "is_default": True,
+            "primary": "#1360C5",
+            "primary_dark": "#0F4FA3",
+            "primary_deep": "#0046BE",
+            "primary_tab": "#1559C4",
+            "primary_sub": "#D9E4FA",
+            "primary_wash": "#EEF3FC",
+            "primary_hover": "#F1F6FE",
+            "primary_chip": "#F4F7FD",
+            "primary_line": "#C9D7F2",
+            "primary_cta_hover": "#DCE8FB",
+            "primary_ring": "rgba(19, 96, 197, .15)",
+            "primary_shadow": "rgba(19, 96, 197, .30)",
+            "primary_ink": "#FFFFFF",
+            "accent": "#CA1C00",
+            "accent_dark": "#B01800",
+            "accent_text": "#CA1C00",
+            "accent_wash": "#FDF3F1",
+            "accent_line": "#F0D3CD",
+            "accent_hover_bg": "#FBE6E2",
+            "accent_hover_line": "#E8BDB4",
+            "accent_active_bg": "#FBE0DB",
+            "accent_ink": "#FFFFFF",
+            "launcher_bg": "#0F766E",
+        }
+
+    pr, pg, pb = _hex_to_rgb(p)
+    # Darken light/bright accents (e.g. gold) when rendered on light cream backgrounds.
+    accent_text = _mix_hex(a, "#000000", 0.25) if _relative_luminance(a) > 0.35 else a
+    return {
+        "is_default": False,
+        "primary": p,
+        "primary_dark": _mix_hex(p, "#000000", 0.18),
+        "primary_deep": _mix_hex(p, "#000000", 0.24),
+        "primary_tab": _mix_hex(p, "#000000", 0.08),
+        "primary_sub": _mix_hex(p, "#FFFFFF", 0.80),
+        "primary_wash": _mix_hex(p, "#FFFFFF", 0.90),
+        "primary_hover": _mix_hex(p, "#FFFFFF", 0.93),
+        "primary_chip": _mix_hex(p, "#FFFFFF", 0.94),
+        "primary_line": _mix_hex(p, "#FFFFFF", 0.72),
+        "primary_cta_hover": _mix_hex(p, "#FFFFFF", 0.82),
+        "primary_ring": f"rgba({pr}, {pg}, {pb}, .15)",
+        "primary_shadow": f"rgba({pr}, {pg}, {pb}, .30)",
+        "primary_ink": "#FFFFFF",
+        "accent": a,
+        "accent_dark": _mix_hex(a, "#000000", 0.14),
+        "accent_text": accent_text,
+        "accent_wash": _mix_hex(a, "#FFFFFF", 0.92),
+        "accent_line": _mix_hex(a, "#FFFFFF", 0.72),
+        "accent_hover_bg": _mix_hex(a, "#FFFFFF", 0.86),
+        "accent_hover_line": _mix_hex(a, "#FFFFFF", 0.60),
+        "accent_active_bg": _mix_hex(a, "#FFFFFF", 0.80),
+        "accent_ink": "#FFFFFF",
+        "launcher_bg": p,
+    }
+
 class Config:
     """Application configuration class."""
 
@@ -41,6 +142,20 @@ class Config:
     MAX_QUERY_LENGTH = 1000
     MAX_RESPONSE_LENGTH = 5000
 
+    # Store UI Theme Colors (from .env; defaults preserve the Spark/GRP theme)
+    DEFAULT_PRIMARY_COLOR = _normalize_hex(
+        os.getenv("DEFAULT_PRIMARY_COLOR"), _FALLBACK_PRIMARY_COLOR
+    )
+    DEFAULT_ACCENT_COLOR = _normalize_hex(
+        os.getenv("DEFAULT_ACCENT_COLOR"), _FALLBACK_ACCENT_COLOR
+    )
+    MINAL_PRIMARY_COLOR = _normalize_hex(
+        os.getenv("MINAL_PRIMARY_COLOR"), "#00A8C6"
+    )
+    MINAL_ACCENT_COLOR = _normalize_hex(
+        os.getenv("MINAL_ACCENT_COLOR"), "#FEAF00"
+    )
+
     # Multi-store Shopify configurations (populated from .env)
     SHOPIFY_STORES = {
         "spark": {
@@ -64,6 +179,10 @@ class Config:
             "support_email": (os.getenv("SPARK_SUPPORT_EMAIL") or "").strip(),
             "support_phone": (os.getenv("SPARK_SUPPORT_PHONE") or "").strip(),
             "support_url": (os.getenv("SPARK_SUPPORT_URL") or "").strip(),
+            "theme": {
+                "primary": DEFAULT_PRIMARY_COLOR,
+                "accent": DEFAULT_ACCENT_COLOR,
+            },
             "aliases": ("spark", "spark236", "spark236.myshopify.com"),
         },
         "minal": {
@@ -87,6 +206,10 @@ class Config:
             "support_email": (os.getenv("MINAL_SUPPORT_EMAIL") or "").strip(),
             "support_phone": (os.getenv("MINAL_SUPPORT_PHONE") or "").strip(),
             "support_url": (os.getenv("MINAL_SUPPORT_URL") or "").strip(),
+            "theme": {
+                "primary": MINAL_PRIMARY_COLOR,
+                "accent": MINAL_ACCENT_COLOR,
+            },
             "aliases": (
                 "minal",
                 "minaltest",
@@ -189,6 +312,17 @@ class Config:
             "url": url,
             "text": ", ".join(parts) if parts else "our store support team",
         }
+
+    @classmethod
+    def get_store_theme(cls, shop_hint: str | None = None) -> dict[str, str | bool]:
+        """Resolve UI theme tokens for the active/hinted store (or default theme)."""
+        key = cls.resolve_shop_key(shop_hint) if shop_hint else cls.get_active_shop_key()
+        cfg = cls.SHOPIFY_STORES.get(key) if key else None
+        raw_theme = (cfg or {}).get("theme") or {}
+        return _build_theme_tokens(
+            raw_theme.get("primary") or cls.DEFAULT_PRIMARY_COLOR,
+            raw_theme.get("accent") or cls.DEFAULT_ACCENT_COLOR,
+        )
 
     @classmethod
     def get_public_shop_urls(cls) -> dict[str, str]:

@@ -9,7 +9,50 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;500;600;700;800;900&family=Raleway:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/partfinder.css', v=25) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/partfinder.css', v=27) }}">
+    {% if STORE_THEME and not STORE_THEME.is_default %}
+    <style id="pf-store-theme">
+        :root,
+        body#partfinder-page,
+        #partfinder-page #chat-section {
+            --fg-blue: {{ STORE_THEME.primary }};
+            --fg-blue-dark: {{ STORE_THEME.primary_dark }};
+            --fg-blue-deep: {{ STORE_THEME.primary_deep }};
+            --fg-blue-tab: {{ STORE_THEME.primary_tab }};
+            --fg-blue-sub: {{ STORE_THEME.primary_sub }};
+            --fg-blue-wash: {{ STORE_THEME.primary_wash }};
+            --fg-blue-hover: {{ STORE_THEME.primary_hover }};
+            --fg-blue-chip: {{ STORE_THEME.primary_chip }};
+            --fg-blue-line: {{ STORE_THEME.primary_line }};
+            --fg-blue-cta-hover: {{ STORE_THEME.primary_cta_hover }};
+            --fg-blue-ring: {{ STORE_THEME.primary_ring }};
+            --fg-blue-shadow: {{ STORE_THEME.primary_shadow }};
+            --fg-blue-ink: {{ STORE_THEME.primary_ink }};
+            --fg-red: {{ STORE_THEME.accent }};
+            --fg-red-dark: {{ STORE_THEME.accent_dark }};
+            --fg-red-text: {{ STORE_THEME.accent_text }};
+            --fg-red-wash: {{ STORE_THEME.accent_wash }};
+            --fg-red-line: {{ STORE_THEME.accent_line }};
+            --fg-red-hover-bg: {{ STORE_THEME.accent_hover_bg }};
+            --fg-red-hover-line: {{ STORE_THEME.accent_hover_line }};
+            --fg-red-active-bg: {{ STORE_THEME.accent_active_bg }};
+            --fg-red-ink: {{ STORE_THEME.accent_ink }};
+            --accent: {{ STORE_THEME.primary }};
+            --pf-ov-primary: {{ STORE_THEME.primary }};
+            --pf-ov-primary-dark: {{ STORE_THEME.primary_dark }};
+            --pf-ov-primary-wash: {{ STORE_THEME.primary_wash }};
+            --pf-ov-primary-chip: {{ STORE_THEME.primary_chip }};
+            --pf-ov-primary-line: {{ STORE_THEME.primary_line }};
+            --pf-ov-primary-ring: {{ STORE_THEME.primary_ring }};
+            --pf-ov-accent: {{ STORE_THEME.accent }};
+            --pf-ov-accent-dark: {{ STORE_THEME.accent_dark }};
+            --pf-ov-accent-text: {{ STORE_THEME.accent_text }};
+            --pf-ov-accent-wash: {{ STORE_THEME.accent_wash }};
+            --pf-ov-accent-line: {{ STORE_THEME.accent_line }};
+            --pf-ov-link: {{ STORE_THEME.primary }};
+        }
+    </style>
+    {% endif %}
 
     <style>
         /* Embedded chatbot: iframe is sized by the website script; panel keeps its own widths */
@@ -1355,6 +1398,13 @@
             pfRemove(_pfApplBox); _pfApplBox = null;
         }
 
+        function pfBotAvatar() {
+            const av = document.createElement("div");
+            av.className = "pf-av";
+            av.innerHTML = `<i class="pf-ic pf-ic--wrench" style="--s:16px" aria-hidden="true"></i>`;
+            return av;
+        }
+
         function pfQAvatar() {
             const av = document.createElement("div");
             av.className = "message-avatar pf-av";
@@ -1733,9 +1783,14 @@
             if (!element) return;
             const message = document.createElement("div");
             message.className = `message ${role}`;
-            const avatar = document.createElement("div");
-            avatar.className = "message-avatar";
-            avatar.innerHTML = role === "assistant" ? "🤖" : "👤";
+            let avatar;
+            if (role === "assistant") {
+                avatar = pfBotAvatar();
+            } else {
+                avatar = document.createElement("div");
+                avatar.className = "message-avatar";
+                avatar.innerHTML = "👤";
+            }
             const bubble = document.createElement("div");
             bubble.className = "message-bubble";
             bubble.appendChild(element);
@@ -2179,9 +2234,7 @@
             const wrapper = document.createElement("div");
             wrapper.className = "message assistant";
 
-            const avatar = document.createElement("div");
-            avatar.className = "message-avatar";
-            avatar.innerHTML = "🤖";
+            const avatar = pfBotAvatar();
 
             const bubble = document.createElement("div");
             bubble.className = "message-bubble";
@@ -2190,8 +2243,12 @@
             // Header — differs based on whether these are catalog or AI suggestions
             const isAISuggestions = suggestions.some(s => s.source === "ai_suggestion");
             const header = document.createElement("div");
-            header.style.cssText = "font-weight: 600; font-size: 0.88rem; margin-bottom: 10px; color: #0f172a;";
-            header.innerText = isAISuggestions ? "🤖 AI-suggested alternatives:" : "🎯 Top picks for you:";
+            header.style.cssText = "display:flex;align-items:center;gap:6px;font-weight: 600; font-size: 0.88rem; margin-bottom: 10px; color: #0f172a;";
+            if (isAISuggestions) {
+                header.innerHTML = `<span class="pf-av pf-av--inline"><i class="pf-ic pf-ic--wrench" style="--s:11px" aria-hidden="true"></i></span><span>AI-suggested alternatives:</span>`;
+            } else {
+                header.textContent = "🎯 Top picks for you:";
+            }
             bubble.appendChild(header);
 
             suggestions.forEach(s => {
@@ -2233,7 +2290,7 @@
                             e.stopPropagation();
                             navigator.clipboard.writeText(partNum).then(() => {
                                 copyBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Copied!`;
-                                copyBtn.style.background = "#7c3aed";
+                                copyBtn.style.background = "var(--pf-ov-primary, #7c3aed)";
                                 copyBtn.style.color = "#fff";
                                 setTimeout(() => {
                                     copyBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg> Copy`;
@@ -3317,9 +3374,9 @@
                     navigator.clipboard.writeText(partNum).then(() => {
                         const original = btn.innerHTML;
                         btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Copied!`;
-                        btn.style.background = "#7c3aed";
+                        btn.style.background = "var(--pf-ov-primary, #7c3aed)";
                         btn.style.color = "#fff";
-                        btn.style.borderColor = "#7c3aed";
+                        btn.style.borderColor = "var(--pf-ov-primary, #7c3aed)";
                         setTimeout(() => {
                             btn.innerHTML = original;
                             btn.style.background = "";
@@ -3368,9 +3425,7 @@
             if (!orders.length) return;
             const wrapper = document.createElement("div");
             wrapper.className = "message assistant";
-            const avatar = document.createElement("div");
-            avatar.className = "message-avatar";
-            avatar.innerHTML = "🤖";
+            const avatar = pfBotAvatar();
             const bubble = document.createElement("div");
             bubble.className = "message-bubble";
             bubble.style.cssText = "max-width: 92%; min-width: 280px; padding: 14px;";
@@ -3763,12 +3818,10 @@
 
             const message = document.createElement("div");
             message.className = "message assistant";
-            const avatar = document.createElement("div");
-            avatar.className = "message-avatar";
-            avatar.innerHTML = "🤖";
+            const avatar = pfBotAvatar();
             const bubble = document.createElement("div");
             bubble.className = "message-bubble unified-suggestion-card";
-            bubble.style.cssText = "border-left:3px solid var(--accent);background:linear-gradient(135deg,#faf5ff 0%,#f0f9ff 100%);";
+            bubble.style.cssText = "border-left:3px solid var(--pf-ov-primary, var(--accent));background:linear-gradient(135deg,var(--pf-ov-primary-chip, #faf5ff) 0%,var(--pf-ov-primary-wash, #f0f9ff) 100%);";
 
             const title = document.createElement("div");
             title.style.cssText = "font-weight:600;font-size:0.9rem;margin-bottom:6px;";
@@ -3822,12 +3875,10 @@
                 // Context switch: render inline (yes/no — no queue needed)
                 const message = document.createElement("div");
                 message.className = "message assistant";
-                const avatar = document.createElement("div");
-                avatar.className = "message-avatar";
-                avatar.innerHTML = "🤖";
+                const avatar = pfBotAvatar();
                 const bubble = document.createElement("div");
                 bubble.className = "message-bubble unified-suggestion-card";
-                bubble.style.cssText = "border-left:3px solid var(--accent);background:linear-gradient(135deg,#faf5ff 0%,#f0f9ff 100%);";
+                bubble.style.cssText = "border-left:3px solid var(--pf-ov-primary, var(--accent));background:linear-gradient(135deg,var(--pf-ov-primary-chip, #faf5ff) 0%,var(--pf-ov-primary-wash, #f0f9ff) 100%);";
                 blocks.forEach(block => {
                     if (block.question) {
                         const t = document.createElement("div");

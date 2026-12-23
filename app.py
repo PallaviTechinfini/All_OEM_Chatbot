@@ -187,7 +187,7 @@ app.config.update(
 
 db.init_db()  # create tables on startup if they don't exist
 _CORS_ORIGINS = [
-    "https://44d5-150-129-146-122.ngrok-free.app",
+    "https://f28b-150-129-146-122.ngrok-free.app",
     "http://127.0.0.1:5000",
     "http://localhost:5000",
     "http://127.0.0.1:4040",
@@ -4598,10 +4598,10 @@ def _chat_core():
                 _nm_brand = (_nm_ents.get("brand") or "").strip()
                 _nm_app = (_nm_ents.get("appliance") or "").strip()
                 _nm_step = None
-                if not _nm_brand and not _nm_flow.get("asked_brand"):
-                    _nm_step = "brand"
-                elif not _nm_app and not _nm_flow.get("asked_appliance"):
+                if not _nm_app and not _nm_flow.get("asked_appliance"):
                     _nm_step = "appliance"
+                elif not _nm_brand and not _nm_flow.get("asked_brand"):
+                    _nm_step = "brand"
 
                 if _nm_step:
                     if memory.get("intent") in (None, "", "fallback"):
@@ -4610,28 +4610,28 @@ def _chat_core():
                         "stage"
                     ) in (None, "", "intake"):
                         memory["stage"] = "diagnose"
-                    if _nm_step == "brand":
+                    if _nm_step == "appliance":
+                        _nm_q = "Which appliance is this for?"
+                        _nm_opts = list(NO_MODEL_APPLIANCE_OPTIONS)
+                        _nm_text = short_reply(
+                            "The customer cannot find their model number. Reassure them "
+                            "that is fine and ask which appliance type it is.",
+                            {"brand": _nm_brand.title() if _nm_brand else ""},
+                            session_id=session_id,
+                            fallback="No problem, we can continue without the model number.",
+                        )
+                    else:
                         _nm_q = f"Which brand is your {_nm_app or 'appliance'}?"
                         _nm_opts = list(NO_MODEL_BRAND_OPTIONS)
                         _nm_text = short_reply(
-                            "The customer cannot find their model number. Reassure them "
-                            "that is fine and that we can continue without it.",
+                            "We are continuing without a model number and now need to know "
+                            "the brand of this appliance.",
                             {"appliance": _nm_app or "appliance"},
                             session_id=session_id,
                             fallback="No problem, we can continue without the model number.",
                         )
                         if _nm_q not in memory["questions_asked"]:
                             memory["questions_asked"].append(_nm_q)
-                    else:
-                        _nm_q = "Which appliance is this for?"
-                        _nm_opts = list(NO_MODEL_APPLIANCE_OPTIONS)
-                        _nm_text = short_reply(
-                            "We are continuing without a model number and now need to know "
-                            "which appliance it is.",
-                            {"brand": _nm_brand.title() if _nm_brand else ""},
-                            session_id=session_id,
-                            fallback="No problem, we can continue without the model number.",
-                        )
                     _nm_flow[f"asked_{_nm_step}"] = True
                     _nm_suggestions = [{"question": _nm_q, "options": _nm_opts}]
                     memory = track_pending_question(memory, _nm_suggestions)

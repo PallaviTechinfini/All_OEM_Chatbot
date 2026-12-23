@@ -556,6 +556,7 @@ def partfinder_page(raw_text=None):
         ACTIVE_SHOP_NAME=(get_shop_display_name() if Config.has_active_shop() else ""),
         SUPPORT_CONTACT_INFO=(Config.get_support_contact() if Config.has_active_shop() else {}),
         SHOP_PUBLIC_URLS=Config.get_public_shop_urls(),
+        STORE_THEME=Config.get_store_theme(),
     )
 
 

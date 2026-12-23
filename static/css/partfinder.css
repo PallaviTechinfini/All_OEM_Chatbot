@@ -24,26 +24,26 @@
     --t3: #8b95a1;
 
     /* header bar: the storefront's blue utility bar */
-    --bar: #1568c8;
+    --bar: var(--pf-ov-primary, #1568c8);
     --bar-ink: #ffffff;
-    --bar-line: #1259b0;
+    --bar-line: var(--pf-ov-primary-dark, #1259b0);
 
     /* primary buttons: the "Add to Cart" blue */
-    --btn: #1259b0;
-    --btn-hi: #0e4a94;
+    --btn: var(--pf-ov-primary, #1259b0);
+    --btn-hi: var(--pf-ov-primary-dark, #0e4a94);
     --btn-ink: #ffffff;
 
     /* attention colour: the storefront's red. AI picks, urgency, the launcher. */
-    --gold: #d22b00;
-    --gold-hi: #b32400;
+    --gold: var(--pf-ov-accent, #d22b00);
+    --gold-hi: var(--pf-ov-accent-dark, #b32400);
     --gold-ink: #ffffff;
-    --gold-wash: #fdece7;
-    --gold-line: #f6c8b8;
+    --gold-wash: var(--pf-ov-accent-wash, #fdece7);
+    --gold-line: var(--pf-ov-accent-line, #f6c8b8);
 
     /* confirmed / genuine: the "Original Part" blue */
-    --blue: #1568c8;
-    --blue-wash: #e8f2fc;
-    --blue-line: #b9d8f5;
+    --blue: var(--pf-ov-primary, #1568c8);
+    --blue-wash: var(--pf-ov-primary-wash, #e8f2fc);
+    --blue-line: var(--pf-ov-primary-line, #b9d8f5);
 
     /* stock signals */
     --green: #1e7e34;
@@ -1696,9 +1696,9 @@
     min-height: 30px !important;
     /* every chip is the same height */
     padding: 5px 10px !important;
-    border: 1px solid #bfdbfe !important;
+    border: 1px solid var(--pf-ov-primary-line, #bfdbfe) !important;
     border-radius: 6px !important;
-    background: #eff6ff !important;
+    background: var(--pf-ov-primary-wash, #eff6ff) !important;
     max-width: 100% !important;
     animation: pf-pop .26s cubic-bezier(.2, 1.3, .4, 1) both !important;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03) !important;
@@ -1712,7 +1712,7 @@
     letter-spacing: .06em !important;
     text-transform: uppercase !important;
     font-weight: 800 !important;
-    color: #1360c5 !important;
+    color: var(--pf-ov-primary, #1360c5) !important;
     background: transparent !important;
     padding: 0 !important;
     white-space: nowrap !important;
@@ -1742,7 +1742,7 @@
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    color: #1360c5 !important;
+    color: var(--pf-ov-primary, #1360c5) !important;
     opacity: 1 !important;
     border: none !important;
     background: transparent !important;
@@ -1757,7 +1757,7 @@
 .entity-edit-btn:hover {
     opacity: 1 !important;
     background: transparent !important;
-    color: #1d4ed8 !important;
+    color: var(--pf-ov-primary-dark, #1d4ed8) !important;
 }
 
 /* ---- Product cards: Catalog tab ---- */
@@ -2428,7 +2428,7 @@
     font-weight: 700;
     letter-spacing: .08em;
     text-transform: uppercase;
-    color: #d22b00 !important;
+    color: var(--pf-ov-accent-text, #d22b00) !important;
     margin: 0 0 6px;
 }
 
@@ -2471,7 +2471,7 @@
     display: grid;
     place-items: center;
     border-radius: 50%;
-    background: #2563eb;
+    background: var(--pf-ov-primary, #2563eb);
     color: #ffffff;
     font-family: var(--f-mono, ui-monospace, monospace);
     font-size: 11.5px;
@@ -2512,13 +2512,13 @@
 
 /* Top Header Bar */
 .pf-bar {
-    background: #1568c8 !important;
+    background: var(--pf-ov-primary, #1568c8) !important;
     padding: 10px 14px;
     height: 48px;
 }
 
 .pf-bar__mark {
-    background: #d22b00 !important;
+    background: var(--pf-ov-accent, #d22b00) !important;
     width: 28px;
     height: 28px;
     border-radius: 6px;
@@ -2599,12 +2599,12 @@
 }
 
 .pf-card__badge--confirmed {
-    background: #1e40af;
+    background: var(--pf-ov-primary, #1e40af);
     color: #ffffff;
 }
 
 .pf-card__badge--aipick {
-    background: #dc2626;
+    background: var(--pf-ov-accent, #dc2626);
     color: #ffffff;
 }
 
@@ -2713,7 +2713,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #1e40af;
+    background: var(--pf-ov-primary, #1e40af);
     color: #ffffff;
     border-radius: 8px;
     padding: 7px 12px;
@@ -2724,7 +2724,7 @@
 }
 
 .pf-card__btn-view:hover {
-    background: #1d4ed8;
+    background: var(--pf-ov-primary-dark, #1d4ed8);
     color: #ffffff;
 }
 
@@ -2909,17 +2909,17 @@
 }
 
 .pf-msg--ai .pf-av {
-    background: #dc2626 !important;
+    background: var(--pf-ov-accent, #dc2626) !important;
     color: #ffffff !important;
 }
 
 .pf-msg--user .pf-av {
-    background: #1e40af !important;
+    background: var(--pf-ov-primary, #1e40af) !important;
     color: #ffffff !important;
 }
 
 .pf-msg--user .pf-bubble {
-    background: #1e40af !important;
+    background: var(--pf-ov-primary, #1e40af) !important;
     color: #ffffff !important;
     border-radius: 12px 12px 2px 12px !important;
     width: max-content !important;
@@ -2961,7 +2961,7 @@
 }
 
 .pf-send {
-    background: #1e40af !important;
+    background: var(--pf-ov-primary, #1e40af) !important;
     color: #ffffff !important;
     border-radius: 8px !important;
     width: 36px !important;
@@ -2969,7 +2969,7 @@
 }
 
 .pf-send:hover:not(:disabled) {
-    background: #1d4ed8 !important;
+    background: var(--pf-ov-primary-dark, #1d4ed8) !important;
 }
 
 /* Appliance Tiles Grid in Onboarding View (matches Screenshot 5) */
@@ -3020,8 +3020,8 @@
 }
 
 .pf-onboard__tile:hover {
-    border-color: #1568c8;
-    color: #1568c8;
+    border-color: var(--pf-ov-primary, #1568c8);
+    color: var(--pf-ov-primary, #1568c8);
     background: #f8fafc;
     transform: translateY(-1px);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
@@ -3035,13 +3035,13 @@
 }
 
 .pf-onboard__tile:hover .pf-onboard__tile-ic {
-    color: #1568c8;
+    color: var(--pf-ov-primary, #1568c8);
 }
 
 /* Input Focus & Stop Button */
 .pf-box:focus-within {
-    border-color: #1568c8 !important;
-    box-shadow: 0 0 0 2px rgba(21, 104, 200, 0.15) !important;
+    border-color: var(--pf-ov-primary, #1568c8) !important;
+    box-shadow: 0 0 0 2px var(--pf-ov-primary-ring, rgba(21, 104, 200, 0.15)) !important;
 }
 
 /* Skeleton Loading Cards (matches Screenshot 4) */
@@ -3090,7 +3090,7 @@
 }
 
 .pf-box.input-wrapper:focus-within {
-    border-color: #d22b00 !important;
+    border-color: var(--pf-ov-accent, #d22b00) !important;
     box-shadow: 0 0 0 2px rgba(210, 43, 0, 0.12) !important;
 }
 
@@ -3098,9 +3098,9 @@
     display: inline-flex !important;
     align-items: center !important;
     gap: 5px !important;
-    background: #fef2f2 !important;
-    border: 1px solid #fca5a5 !important;
-    color: #d22b00 !important;
+    background: var(--pf-ov-accent-wash, #fef2f2) !important;
+    border: 1px solid var(--pf-ov-accent-line, #fca5a5) !important;
+    color: var(--pf-ov-accent-text, #d22b00) !important;
     border-radius: 6px !important;
     padding: 0 10px !important;
     height: 32px !important;
@@ -3193,8 +3193,8 @@
     left: 0 !important;
     right: 0 !important;
     height: 3px !important;
-    background: linear-gradient(90deg, transparent, #ef4444, #3b82f6, transparent) !important;
-    box-shadow: 0 0 8px #ef4444 !important;
+    background: linear-gradient(90deg, transparent, var(--pf-ov-accent, #ef4444), var(--pf-ov-primary, #3b82f6), transparent) !important;
+    box-shadow: 0 0 8px var(--pf-ov-accent, #ef4444) !important;
     animation: pfScanLaser 1.4s infinite ease-in-out alternate !important;
 }
 
@@ -3269,8 +3269,8 @@
 }
 
 .scan-btn:hover {
-    background: #d22b00 !important;
-    border-color: #d22b00 !important;
+    background: var(--pf-ov-accent, #d22b00) !important;
+    border-color: var(--pf-ov-accent, #d22b00) !important;
     color: #ffffff !important;
 }
 
@@ -3310,12 +3310,12 @@
 }
 
 .send-btn.pf-send:not(:disabled) {
-    background: #1568c8 !important;
+    background: var(--pf-ov-primary, #1568c8) !important;
     color: #ffffff !important;
 }
 
 .send-btn.pf-send:not(:disabled):hover {
-    background: #1259b0 !important;
+    background: var(--pf-ov-primary-dark, #1259b0) !important;
 }
 
 .disclaimer.pf-legal {
@@ -3361,7 +3361,7 @@
     font-family: var(--f-mono, monospace) !important;
     font-size: 11px !important;
     font-weight: 700 !important;
-    color: #d22b00 !important;
+    color: var(--pf-ov-accent-text, #d22b00) !important;
     text-transform: uppercase !important;
     letter-spacing: 0.04em !important;
     margin-bottom: 8px !important;
@@ -3376,16 +3376,16 @@
     width: 6px !important;
     height: 6px !important;
     border-radius: 50% !important;
-    background: #fca5a5 !important;
+    background: var(--pf-ov-accent-line, #fca5a5) !important;
 }
 
 .qcard-dot.active {
-    background: #d22b00 !important;
+    background: var(--pf-ov-accent, #d22b00) !important;
     transform: scale(1.2) !important;
 }
 
 .qcard-dot.done {
-    background: #3b82f6 !important;
+    background: var(--pf-ov-primary, #3b82f6) !important;
 }
 
 .qcard-question {
@@ -3412,7 +3412,7 @@
     justify-content: center !important;
     padding: 7px 14px !important;
     background: #ffffff !important;
-    border: 1px solid #fee2e2 !important;
+    border: 1px solid var(--pf-ov-accent-line, #fee2e2) !important;
     border-radius: 20px !important;
     font-family: var(--f-ui, sans-serif) !important;
     font-size: 12.5px !important;
@@ -3426,9 +3426,9 @@
 
 .qcard-opt:hover,
 .chat-suggestion-btn:hover {
-    background: #fef2f2 !important;
-    border-color: #fca5a5 !important;
-    color: #d22b00 !important;
+    background: var(--pf-ov-accent-wash, #fef2f2) !important;
+    border-color: var(--pf-ov-accent-line, #fca5a5) !important;
+    color: var(--pf-ov-accent-text, #d22b00) !important;
     transform: translateY(-1px) !important;
     box-shadow: 0 3px 8px rgba(210, 43, 0, 0.12) !important;
 }
@@ -3440,17 +3440,17 @@
 
 .qcard-opt.chosen,
 .chat-suggestion-btn.selected-option {
-    background: #d22b00 !important;
-    border-color: #d22b00 !important;
+    background: var(--pf-ov-accent, #d22b00) !important;
+    border-color: var(--pf-ov-accent, #d22b00) !important;
     color: #ffffff !important;
     font-weight: 700 !important;
     box-shadow: 0 2px 6px rgba(210, 43, 0, 0.25) !important;
 }
 
 .qcard-opt.other-active {
-    background: #fef2f2 !important;
-    border-color: #d22b00 !important;
-    color: #d22b00 !important;
+    background: var(--pf-ov-accent-wash, #fef2f2) !important;
+    border-color: var(--pf-ov-accent, #d22b00) !important;
+    color: var(--pf-ov-accent-text, #d22b00) !important;
     font-weight: 700 !important;
 }
 
@@ -3469,16 +3469,16 @@
     gap: 5px !important;
     margin-top: 10px !important;
     padding: 4px 10px !important;
-    background: #eff6ff !important;
-    border: 1px solid #bfdbfe !important;
+    background: var(--pf-ov-primary-wash, #eff6ff) !important;
+    border: 1px solid var(--pf-ov-primary-line, #bfdbfe) !important;
     border-radius: 6px !important;
     font-size: 12px !important;
     font-weight: 600 !important;
-    color: #1d4ed8 !important;
+    color: var(--pf-ov-primary, #1d4ed8) !important;
 }
 
 .qcard-answer-pill svg {
-    stroke: #1d4ed8 !important;
+    stroke: var(--pf-ov-primary, #1d4ed8) !important;
 }
 
 #final-products-list::-webkit-scrollbar {
@@ -3488,7 +3488,7 @@
 
 /* Handle */
 #final-products-list::-webkit-scrollbar-thumb {
-    background: #1360c5;
+    background: var(--fg-blue, #1360c5);
 }
 
 
@@ -3697,7 +3697,7 @@
     width: 14px !important;
     height: 14px !important;
     flex-shrink: 0 !important;
-    color: #d22b00 !important;
+    color: var(--pf-ov-accent-text, #d22b00) !important;
 }
 
 .final-cause-desc-row {
@@ -3801,7 +3801,7 @@
 }
 
 .final-products-section-header svg {
-    color: #d22b00 !important;
+    color: var(--pf-ov-accent-text, #d22b00) !important;
 }
 
 /* Card & Grid Visual Polish for Catalog, Everything, & AI Suggested */
@@ -3909,7 +3909,7 @@
     margin-left: 2px !important;
     font-size: 11px !important;
     font-weight: 700 !important;
-    color: #1e40af !important;
+    color: var(--pf-ov-primary, #1e40af) !important;
     cursor: pointer !important;
     text-decoration: underline !important;
     display: inline !important;
@@ -3917,7 +3917,7 @@
 }
 
 .pf-card__read-more:hover {
-    color: #1d4ed8 !important;
+    color: var(--pf-ov-primary-dark, #1d4ed8) !important;
 }
 
 .pf-card__price-stock {
@@ -3940,7 +3940,7 @@
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
-    background: #1e40af !important;
+    background: var(--pf-ov-primary, #1e40af) !important;
     color: #ffffff !important;
     border-radius: 8px !important;
     padding: 6px 10px !important;
@@ -3975,8 +3975,8 @@
     display: inline-block !important;
     width: 14px !important;
     height: 14px !important;
-    border: 2px solid #fca5a5 !important;
-    border-top-color: #d22b00 !important;
+    border: 2px solid var(--pf-ov-accent-line, #fca5a5) !important;
+    border-top-color: var(--pf-ov-accent, #d22b00) !important;
     border-radius: 50% !important;
     animation: pf-spin-anim 0.8s linear infinite !important;
     flex-shrink: 0 !important;
@@ -4014,7 +4014,7 @@
     display: inline-block !important;
     width: 2.5px !important;
     height: 1.15em !important;
-    background-color: #1e40af !important;
+    background-color: var(--pf-ov-primary, #1e40af) !important;
     margin-left: 3px !important;
     vertical-align: -0.15em !important;
     animation: pf-caret-blink 0.75s infinite !important;
@@ -4224,7 +4224,7 @@
 
 .mp-zoom-fill {
     height: 100%;
-    background: var(--accent, #2563eb);
+    background: var(--pf-ov-primary, var(--accent, #2563eb));
     border-radius: 3px;
     width: 0%;
 }
@@ -4236,7 +4236,7 @@
     width: 14px;
     height: 14px;
     background: #ffffff;
-    border: 2px solid var(--accent, #2563eb);
+    border: 2px solid var(--pf-ov-primary, var(--accent, #2563eb));
     border-radius: 50%;
 }
 
@@ -4299,7 +4299,27 @@ body.hide-pricing .pf-card__actions {
 #chat-section {
     --fg-font: "Raleway", "Mulish", ui-sans-serif, system-ui, sans-serif;
     --fg-blue: #1360C5;
+    --fg-blue-dark: #0F4FA3;
+    --fg-blue-deep: #0046BE;
+    --fg-blue-tab: #1559C4;
+    --fg-blue-sub: #D9E4FA;
+    --fg-blue-wash: #EEF3FC;
+    --fg-blue-hover: #F1F6FE;
+    --fg-blue-chip: #F4F7FD;
+    --fg-blue-line: #C9D7F2;
+    --fg-blue-cta-hover: #DCE8FB;
+    --fg-blue-ring: rgba(19, 96, 197, .15);
+    --fg-blue-shadow: rgba(19, 96, 197, .30);
+    --fg-blue-ink: #ffffff;
     --fg-red: #CA1C00;
+    --fg-red-dark: #B01800;
+    --fg-red-text: #CA1C00;
+    --fg-red-wash: #FDF3F1;
+    --fg-red-line: #F0D3CD;
+    --fg-red-hover-bg: #FBE6E2;
+    --fg-red-hover-line: #E8BDB4;
+    --fg-red-active-bg: #FBE0DB;
+    --fg-red-ink: #ffffff;
     --fg-ink: #121826;
     --fg-mute: #474B55;
     --fg-line: #E2E6EE;
@@ -4358,7 +4378,7 @@ body.hide-pricing .pf-card__actions {
 #chat-section .pf-bar__sub {
     margin: 0;
     font: 500 12px/14px var(--fg-font);
-    color: #D9E4FA;
+    color: var(--fg-blue-sub, #D9E4FA);
 }
 
 #chat-section .pf-bar__act {
@@ -4490,7 +4510,7 @@ body.hide-pricing .pf-card__actions {
 #chat-section .pf-w-scan__t p {
     margin: 0;
     font: 400 13.5px/145% var(--fg-font);
-    color: #D9E4FA;
+    color: var(--fg-blue-sub, #D9E4FA);
 }
 
 #chat-section .pf-w-scan__btns {
@@ -4531,7 +4551,7 @@ body.hide-pricing .pf-card__actions {
 }
 
 #chat-section .pf-w-btn--solid:hover {
-    background: #F1F6FE;
+    background: var(--fg-blue-hover, #F1F6FE);
 }
 
 #chat-section .pf-w-btn--ghost:hover {
@@ -4615,8 +4635,8 @@ body.hide-pricing .pf-card__actions {
     width: 40px;
     height: 40px;
     border-radius: 10px;
-    background: #EEF3FC;
-    color: #0046BE;
+    background: var(--fg-blue-wash, #EEF3FC);
+    color: var(--fg-blue-deep, #0046BE);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -4721,7 +4741,7 @@ body.hide-pricing .pf-card__actions {
 
 #chat-section .pf-foot .chat-input-form:focus-within {
     border-color: var(--fg-blue);
-    box-shadow: 0 0 0 3px rgba(19, 96, 197, .15);
+    box-shadow: 0 0 0 3px var(--fg-blue-ring, rgba(19, 96, 197, .15));
 }
 
 #chat-section .pf-foot .pf-box.input-wrapper {
@@ -4749,9 +4769,9 @@ body.hide-pricing .pf-card__actions {
     padding: 0 12px;
     gap: 6px;
     border-radius: 10px;
-    background: #FDF3F1;
-    border: 1px solid #F0D3CD;
-    color: var(--fg-red);
+    background: var(--fg-red-wash, #FDF3F1);
+    border: 1px solid var(--fg-red-line, #F0D3CD);
+    color: var(--fg-red-text, var(--fg-red));
     display: flex;
     align-items: center;
     font: 700 14px/16px var(--fg-font);
@@ -4765,7 +4785,7 @@ body.hide-pricing .pf-card__actions {
 #chat-section .pf-foot .scan-btn__label {
     display: inline;
     font: 700 14px/16px var(--fg-font);
-    color: var(--fg-red);
+    color: var(--fg-red-text, var(--fg-red));
 }
 
 #chat-section .pf-foot #chat-input {
@@ -4846,8 +4866,8 @@ body.hide-pricing .pf-card__actions {
 }
 
 #chat-section .pf-foot .chat-input-form:focus-within {
-    border-color: #1360C5 !important;
-    box-shadow: 0 0 0 3px rgba(19, 96, 197, .15) !important;
+    border-color: var(--fg-blue, #1360C5) !important;
+    box-shadow: 0 0 0 3px var(--fg-blue-ring, rgba(19, 96, 197, .15)) !important;
 }
 
 #chat-section .pf-foot .pf-box.input-wrapper,
@@ -4869,37 +4889,37 @@ body.hide-pricing .pf-card__actions {
     width: auto !important;
     padding: 0 12px !important;
     gap: 6px !important;
-    background: #FDF3F1 !important;
-    border: 1px solid #F0D3CD !important;
+    background: var(--fg-red-wash, #FDF3F1) !important;
+    border: 1px solid var(--fg-red-line, #F0D3CD) !important;
     border-radius: 10px !important;
-    color: #CA1C00 !important;
+    color: var(--fg-red-text, #CA1C00) !important;
     box-shadow: none !important;
     animation: none !important;
     opacity: 1 !important;
 }
 
 #chat-section .pf-foot .scan-btn:hover {
-    background: #FBE6E2 !important;
-    border-color: #E8BDB4 !important;
-    color: #CA1C00 !important;
+    background: var(--fg-red-hover-bg, #FBE6E2) !important;
+    border-color: var(--fg-red-hover-line, #E8BDB4) !important;
+    color: var(--fg-red-text, #CA1C00) !important;
 }
 
 #chat-section .pf-foot .scan-btn.scanning {
-    background: #FBE0DB !important;
-    color: #CA1C00 !important;
+    background: var(--fg-red-active-bg, #FBE0DB) !important;
+    color: var(--fg-red-text, #CA1C00) !important;
 }
 
 #chat-section .pf-foot .scan-btn svg {
     width: 18px !important;
     height: 18px !important;
-    color: #CA1C00 !important;
+    color: var(--fg-red-text, #CA1C00) !important;
     stroke-width: 1.6 !important;
 }
 
 #chat-section .pf-foot .scan-btn .scan-btn__label {
     display: inline !important;
     font: 700 14px/16px var(--fg-font) !important;
-    color: #CA1C00 !important;
+    color: var(--fg-red-text, #CA1C00) !important;
 }
 
 #chat-section .pf-foot .chat-input-form input#chat-input {
@@ -4925,8 +4945,8 @@ body.hide-pricing .pf-card__actions {
     width: 42px !important;
     height: 42px !important;
     border-radius: 10px !important;
-    background: #1360C5 !important;
-    color: #fff !important;
+    background: var(--fg-blue, #1360C5) !important;
+    color: var(--fg-blue-ink, #fff) !important;
 }
 
 #chat-section .pf-foot .send-btn.pf-send:disabled {
@@ -4997,11 +5017,11 @@ body.hide-pricing .pf-card__actions {
 }
 
 #chat-section .pf-w-btn--solid .pf-ic {
-    color: #0046BE;
+    color: var(--fg-blue-deep, #0046BE);
 }
 
 #chat-section .pf-w-card__ic .pf-ic {
-    color: #0046BE;
+    color: var(--fg-blue-deep, #0046BE);
 }
 
 /* ---- Model plate helper ---- */
@@ -5325,14 +5345,14 @@ body.hide-pricing .pf-card__actions {
     height: 24px;
     padding: 0 9px;
     border-radius: 999px;
-    background: #EEF3FC;
+    background: var(--fg-blue-wash, #EEF3FC);
     color: var(--fg-blue);
     font: 700 12px/14px var(--fg-font);
     white-space: nowrap;
 }
 
 #chat-section .pfx-src .pf-ic {
-    color: #0046BE;
+    color: var(--fg-blue-deep, #0046BE);
 }
 
 #chat-section .pfx-appliance__problem {
@@ -5481,7 +5501,7 @@ body.hide-pricing .pf-card__actions {
     width: 28px;
     height: 28px;
     border-radius: 14px;
-    background: #EEF3FC;
+    background: var(--fg-blue-wash, #EEF3FC);
     color: var(--fg-blue);
     display: flex;
     align-items: center;
@@ -5611,7 +5631,7 @@ body.hide-pricing .pf-card__actions {
 }
 
 #chat-section .pfx-card:hover {
-    border-color: #1360C5;
+    border-color: var(--fg-blue, #1360C5);
 }
 
 #chat-section .pfx-card[data-state="fits"] {
@@ -5807,7 +5827,7 @@ body.hide-pricing .pf-card__actions {
 }
 
 #chat-section .pfx-btn--buy:hover {
-    background: #B01800;
+    background: var(--fg-red-dark, #B01800);
 }
 
 #chat-section .pfx-btn[disabled] {
@@ -5850,8 +5870,8 @@ body.hide-pricing .pf-card__actions {
     height: 34px;
     box-sizing: border-box;
     padding: 0 8px 0 10px;
-    background: #F4F7FD;
-    border: 1px solid #C9D7F2;
+    background: var(--fg-blue-chip, #F4F7FD);
+    border: 1px solid var(--fg-blue-line, #C9D7F2);
     border-radius: 8px;
 }
 
@@ -5944,8 +5964,8 @@ body.hide-pricing .pf-card__actions {
     flex-direction: column;
     gap: 3px;
     padding: 10px 12px;
-    background: #F4F7FD;
-    border: 1px solid #C9D7F2;
+    background: var(--fg-blue-chip, #F4F7FD);
+    border: 1px solid var(--fg-blue-line, #C9D7F2);
     border-radius: 8px;
 }
 
@@ -5958,7 +5978,7 @@ body.hide-pricing .pf-card__actions {
 .pfx-kv span {
     font: 800 10.5px/12px "Raleway", sans-serif;
     letter-spacing: .08em;
-    color: #1360C5;
+    color: var(--fg-blue, #1360C5);
 }
 
 .pfx-kv strong {
@@ -5977,7 +5997,7 @@ body.hide-pricing .pf-card__actions {
 }
 
 .pfx-kv input:focus {
-    outline: 2px solid #1360C5;
+    outline: 2px solid var(--fg-blue, #1360C5);
     outline-offset: 0;
 }
 
@@ -5996,8 +6016,8 @@ body.hide-pricing .pf-card__actions {
 .pfx-spin {
     width: 18px;
     height: 18px;
-    border: 2px solid #C9D7F2;
-    border-top-color: #1360C5;
+    border: 2px solid var(--fg-blue-line, #C9D7F2);
+    border-top-color: var(--fg-blue, #1360C5);
     border-radius: 50%;
     animation: pfxSpin .8s linear infinite;
 }
@@ -6039,13 +6059,13 @@ body.hide-pricing .pf-card__actions {
 }
 
 .pfx-modal__foot .pfx-btn--primary {
-    background: #1360C5;
-    border-color: #1360C5;
-    color: #fff;
+    background: var(--fg-blue, #1360C5);
+    border-color: var(--fg-blue, #1360C5);
+    color: var(--fg-blue-ink, #fff);
 }
 
 .pfx-modal__foot .pfx-btn--primary:hover {
-    background: #0F4FA3;
+    background: var(--fg-blue-dark, #0F4FA3);
 }
 
 /* "Session reset" toast */
@@ -6057,11 +6077,11 @@ body.hide-pricing .pf-card__actions {
     z-index: 1200;
     padding: 10px 16px;
     border-radius: 10px;
-    background: #1360C5;
+    background: var(--fg-blue, #1360C5);
     /* was #121826 */
-    color: #fff;
+    color: var(--fg-blue-ink, #fff);
     font: 700 13.5px/16px "Raleway", "Mulish", ui-sans-serif, system-ui, sans-serif;
-    box-shadow: 0 8px 24px rgba(19, 96, 197, .30);
+    box-shadow: 0 8px 24px var(--fg-blue-shadow, rgba(19, 96, 197, .30));
     /* was rgba(18, 24, 38, .25) */
     animation: pfxToastIn .2s ease;
     pointer-events: none;
@@ -6104,7 +6124,7 @@ body.hide-pricing .pf-card__actions {
 
 #chat-section .pfx-card:hover,
 #chat-section .pfx-card[data-state="fits"]:hover {
-    border-color: #1360C5 !important;
+    border-color: var(--fg-blue, #1360C5) !important;
 }
 
 /* Part number row: 30px, no extra margin */
@@ -6392,8 +6412,8 @@ span.pf-stream-text p {
     height: 24px;
     padding: 0 9px;
     border-radius: 999px;
-    background: #EEF3FC;
-    color: #1360C5;
+    background: var(--fg-blue-wash, #EEF3FC);
+    color: var(--fg-blue, #1360C5);
     font: 700 12px/14px var(--fg-font);
     white-space: nowrap;
 }
@@ -6401,7 +6421,7 @@ span.pf-stream-text p {
 #chat-section .pfx-src .pf-ic {
     width: 12px;
     height: 12px;
-    color: #0046BE;
+    color: var(--fg-blue-deep, #0046BE);
 }
 
 #chat-section .pfx-appliance__problem {
@@ -6455,7 +6475,7 @@ span.pf-stream-text p {
 #chat-section .pfx-head .pf-tab.active,
 #chat-section .pfx-head .pf-tab[aria-selected="true"] {
     background: #fff;
-    color: #1360C5;
+    color: var(--fg-blue, #1360C5);
 }
 
 #chat-section .pfx-head .pf-tab .pf-badge {
@@ -6471,8 +6491,8 @@ span.pf-stream-text p {
 
 #chat-section .pfx-head .pf-tab.active .pf-badge,
 #chat-section .pfx-head .pf-tab[aria-selected="true"] .pf-badge {
-    background: #1360C5;
-    color: #fff;
+    background: var(--fg-blue, #1360C5);
+    color: var(--fg-blue-ink, #fff);
 }
 
 /* =========================================================================
@@ -6507,8 +6527,8 @@ span.pf-stream-text p {
 
 /* User bubble: Figma #1360C5, radius 16 16 4 16, Raleway 500 14.5px */
 #chat-section .pf-msg--user .pf-bubble {
-    background: #1360C5 !important;
-    color: #fff !important;
+    background: var(--fg-blue, #1360C5) !important;
+    color: var(--fg-blue-ink, #fff) !important;
     border: 0 !important;
     box-shadow: none !important;
     border-radius: 16px 16px 4px 16px !important;
@@ -6537,21 +6557,36 @@ span.pf-stream-text p {
 }
 
 /* ---- AI message row ---- */
-#chat-section .pf-msg--ai {
+#chat-section .pf-msg--ai,
+#chat-section .message.assistant {
     align-items: flex-start !important;
     gap: 10px !important;
 }
 
 /* Bot avatar: 28×28, #CA1C00, 8px radius */
-#chat-section .pf-msg--ai .pf-av {
+#chat-section .pf-msg--ai .pf-av,
+#chat-section .message.assistant > .pf-av,
+#chat-section .qcard-wrap > .pf-av {
     width: 28px !important;
     height: 28px !important;
     border-radius: 8px !important;
-    background: #CA1C00 !important;
-    color: #fff !important;
+    background: var(--fg-red, #CA1C00) !important;
+    color: var(--fg-red-ink, #fff) !important;
     flex: none !important;
     margin-top: 0 !important;
     display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+#chat-section .pf-av--inline {
+    width: 20px !important;
+    height: 20px !important;
+    border-radius: 6px !important;
+    background: var(--fg-red, #CA1C00) !important;
+    color: var(--fg-red-ink, #fff) !important;
+    flex: none !important;
+    display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
 }
@@ -6611,13 +6646,13 @@ span.pf-stream-text p {
     justify-content: center;
     width: 28px;
     height: 28px;
-    background: #EEF3FC;
+    background: var(--fg-blue-wash, #EEF3FC);
     border-radius: 14px;
     font-family: 'Raleway', var(--fg-font);
     font-weight: 800;
     font-size: 13px;
     line-height: 15px;
-    color: #1360C5;
+    color: var(--fg-blue, #1360C5);
 }
 
 #chat-section .pf-ranked-summary__name {
@@ -6639,7 +6674,7 @@ span.pf-stream-text p {
     font-weight: 700;
     font-size: 12.5px;
     line-height: 15px;
-    color: #1360C5;
+    color: var(--fg-blue, #1360C5);
     white-space: nowrap;
 }
 
@@ -6695,9 +6730,9 @@ span.pf-stream-text p {
 
 #chat-section .pf-followups .chat-suggestion-btn:hover,
 #chat-section .pf-followups .pf-chip:hover {
-    border-color: #1360C5 !important;
-    color: #1360C5 !important;
-    background: #F1F6FE !important;
+    border-color: var(--fg-blue, #1360C5) !important;
+    color: var(--fg-blue, #1360C5) !important;
+    background: var(--fg-blue-hover, #F1F6FE) !important;
     transform: none !important;
     box-shadow: none !important;
 }
@@ -6740,17 +6775,17 @@ span.pf-stream-text p {
 }
 
 #chat-section .chat-suggestions-inline .chat-suggestion-btn:hover {
-    border-color: #1360C5 !important;
-    color: #1360C5 !important;
-    background: #F1F6FE !important;
+    border-color: var(--fg-blue, #1360C5) !important;
+    color: var(--fg-blue, #1360C5) !important;
+    background: var(--fg-blue-hover, #F1F6FE) !important;
     transform: none !important;
     box-shadow: none !important;
 }
 
 #chat-section .chat-suggestions-inline .chat-suggestion-btn.selected-option {
-    background: #1360C5 !important;
-    border-color: #1360C5 !important;
-    color: #fff !important;
+    background: var(--fg-blue, #1360C5) !important;
+    border-color: var(--fg-blue, #1360C5) !important;
+    color: var(--fg-blue-ink, #fff) !important;
     box-shadow: none !important;
 }
 
@@ -6764,7 +6799,7 @@ span.pf-stream-text p {
 
 /* ===== Header: Figma values ===== */
 #chat-section .pf-bar {
-    background: #1360C5 !important;
+    background: var(--fg-blue, #1360C5) !important;
     height: 60px;
     padding: 0 12px 0 20px;
     gap: 12px;
@@ -6784,7 +6819,7 @@ span.pf-stream-text p {
     width: 34px;
     height: 34px;
     border-radius: 9px;
-    background: #CA1C00;
+    background: var(--fg-red, #CA1C00);
     flex: none;
 }
 
@@ -6822,7 +6857,7 @@ span.pf-stream-text p {
 
 /* ===== Header: Figma (closed 560 / open 1120) ===== */
 #chat-section .pf-bar {
-    background: #1360C5 !important;
+    background: var(--fg-blue, #1360C5) !important;
     height: 60px;
     padding: 0 12px 0 20px;
     gap: 12px;
@@ -6842,7 +6877,7 @@ span.pf-stream-text p {
     width: 34px;
     height: 34px;
     border-radius: 9px;
-    background: #CA1C00;
+    background: var(--fg-red, #CA1C00);
     flex: none;
 }
 
@@ -6940,13 +6975,13 @@ span.pf-stream-text p {
     flex: none;
     width: 28px;
     height: 28px;
-    background: #EEF3FC;
+    background: var(--fg-blue-wash, #EEF3FC);
     border-radius: 14px;
     font-family: 'Raleway', var(--fg-font);
     font-weight: 800;
     font-size: 13px;
     line-height: 15px;
-    color: #1360C5;
+    color: var(--fg-blue, #1360C5);
 }
 
 #chat-section .pfx-preview__info {
@@ -6983,7 +7018,7 @@ span.pf-stream-text p {
     gap: 12px;
     width: 99.7%;
     background: #FFFFFF;
-    border: 2px dashed #C9D7F2;
+    border: 2px dashed var(--fg-blue-line, #C9D7F2);
     border-radius: 14px;
 }
 
@@ -7033,8 +7068,8 @@ span.pf-stream-text p {
 }
 
 #chat-section .pfx-preview__btn--primary {
-    background: #1360C5;
-    color: #FFFFFF;
+    background: var(--fg-blue, #1360C5);
+    color: var(--fg-blue-ink, #FFFFFF);
 }
 
 #chat-section .pfx-preview__btn--secondary {
@@ -7078,10 +7113,10 @@ span.pf-stream-text p {
     justify-content: center;
     width: 100%;
     height: 44px;
-    background: #1360C5;
+    background: var(--fg-blue, #1360C5);
     border: none;
     border-radius: 10px;
-    color: #FFFFFF;
+    color: var(--fg-blue-ink, #FFFFFF);
     font-family: 'Raleway', var(--fg-font);
     font-weight: 700;
     font-size: 14px;
@@ -7123,15 +7158,15 @@ span.pf-stream-text p {
 }
 
 #chat-section .qcard-chip:hover {
-    border-color: #1360C5;
-    color: #1360C5;
-    background: #F1F6FE;
+    border-color: var(--fg-blue, #1360C5);
+    color: var(--fg-blue, #1360C5);
+    background: var(--fg-blue-hover, #F1F6FE);
 }
 
 #chat-section .qcard-chip.chosen {
-    background: #1360C5;
-    border-color: #1360C5;
-    color: #fff;
+    background: var(--fg-blue, #1360C5);
+    border-color: var(--fg-blue, #1360C5);
+    color: var(--fg-blue-ink, #fff);
 }
 
 #chat-section .qcard-chip:disabled {
@@ -7146,9 +7181,9 @@ span.pf-stream-text p {
 }
 
 #chat-section .qcard-chip.other-active {
-    border-color: #1360C5;
-    color: #1360C5;
-    background: #F1F6FE;
+    border-color: var(--fg-blue, #1360C5);
+    color: var(--fg-blue, #1360C5);
+    background: var(--fg-blue-hover, #F1F6FE);
 }
 
 /* likely-causes preview: no appliance header, no tabs (they return with real parts) */
@@ -7223,9 +7258,9 @@ span.pf-stream-text p {
 }
 
 #chat-section .pfx-mm__btn--primary {
-    background: #1360C5;
+    background: var(--fg-blue, #1360C5);
     border: 0;
-    color: #FFFFFF;
+    color: var(--fg-blue-ink, #FFFFFF);
 }
 
 #chat-section .pfx-mm__btn--secondary {
@@ -7245,7 +7280,7 @@ span.pf-stream-text p {
     padding: 0;
     cursor: pointer;
     font: 700 14px/16px 'Raleway', var(--fg-font);
-    color: #1360C5;
+    color: var(--fg-blue, #1360C5);
 }
 
 /* "What I know" chip · warning state (Figma) */
@@ -7562,12 +7597,12 @@ span.pf-stream-text p {
         border: 0;
         padding: 0;
         background: unset;
-        color: #1360c5;
+        color: var(--fg-blue, #1360c5);
     }
 
     #chat-section .pfx-change:hover {
         background: unset;
-        color: #ca1c00;
+        color: var(--fg-red-text, #ca1c00);
     }
 
     #chat-section .pfx-cause__sub {
@@ -7590,7 +7625,7 @@ span.pf-stream-text p {
     align-items: center;
     gap: 12px;
     padding: 0 12px 0 20px;
-    background: #1360C5 !important;
+    background: var(--fg-blue, #1360C5) !important;
     flex-shrink: 0;
 }
 
@@ -7612,8 +7647,8 @@ span.pf-stream-text p {
     align-items: center;
     justify-content: center;
     border-radius: 9px;
-    background: #CA1C00;
-    color: #fff;
+    background: var(--fg-red, #CA1C00);
+    color: var(--fg-red-ink, #fff);
 }
 
 #chat-section .pf-bar__id {
@@ -7641,7 +7676,7 @@ span.pf-stream-text p {
     font-size: 12px;
     font-weight: 500;
     line-height: 14px;
-    color: #D9E4FA;
+    color: var(--fg-blue-sub, #D9E4FA);
     white-space: nowrap;
 }
 
@@ -7698,7 +7733,7 @@ span.pf-stream-text p {
     align-items: center;
     gap: 12px;
     padding: 0 12px 0 20px;
-    background: #1360C5 !important;
+    background: var(--fg-blue, #1360C5) !important;
     flex-shrink: 0;
 }
 
@@ -7720,8 +7755,8 @@ span.pf-stream-text p {
     align-items: center;
     justify-content: center;
     border-radius: 9px;
-    background: #CA1C00;
-    color: #fff;
+    background: var(--fg-red, #CA1C00);
+    color: var(--fg-red-ink, #fff);
 }
 
 #chat-section .pf-bar__id {
@@ -7749,7 +7784,7 @@ span.pf-stream-text p {
     font-size: 12px;
     font-weight: 500;
     line-height: 14px;
-    color: #D9E4FA;
+    color: var(--fg-blue-sub, #D9E4FA);
     white-space: nowrap;
 }
 
@@ -7904,11 +7939,11 @@ span.pf-stream-text p {
     }
 
     #chat-section .pf-mtab[aria-selected="true"] {
-        color: #1559C4;
+        color: var(--fg-blue-tab, #1559C4);
     }
 
     #chat-section .pf-mtab[aria-selected="true"]::after {
-        background: #1559C4;
+        background: var(--fg-blue-tab, #1559C4);
     }
 
     /* count pill: grey "—" when 0, blue with number when parts exist */
@@ -7919,8 +7954,8 @@ span.pf-stream-text p {
         border-radius: 999px;
         font: 700 11px/18px 'Raleway', sans-serif;
         text-align: center;
-        background: #1559C4;
-        color: #fff;
+        background: var(--fg-blue-tab, #1559C4);
+        color: var(--fg-blue-ink, #fff);
         line-height: 20px;
     }
 
@@ -8024,9 +8059,9 @@ span.pf-stream-text p {
         width: 28px;
         height: 28px;
         border-radius: 14px;
-        background: #EEF3FC;
+        background: var(--fg-blue-wash, #EEF3FC);
         font: 800 13px/15px 'Raleway', sans-serif;
-        color: #1360C5;
+        color: var(--fg-blue, #1360C5);
     }
 
     #chat-section .pf-cc__name {
@@ -8120,7 +8155,7 @@ span.pf-stream-text p {
     }
 }
 
-.pfx-link{background:none;border:0;color:#3b3bd6;font-size:12px;font-weight:600;cursor:pointer;padding:0 0 0 8px}
+.pfx-link{background:none;border:0;color:var(--pf-ov-link, #3b3bd6);font-size:12px;font-weight:600;cursor:pointer;padding:0 0 0 8px}
 
 /* Keep desktop iframe popup in desktop layout when parts panel is minimized to 560px */
 @media (max-width: 900px) {
@@ -8271,12 +8306,12 @@ span.pf-stream-text p {
     flex: 0 0 auto;
     padding: 4px 8px;
     border-radius: 6px;
-    background: #EEF3FC;
+    background: var(--fg-blue-wash, #EEF3FC);
     color: var(--fg-blue);
     font: 700 11.5px/14px var(--fg-font);
     white-space: nowrap;
 }
 
 #chat-section .pf-model-strip:hover .pf-model-strip__cta {
-    background: #DCE8FB;
+    background: var(--fg-blue-cta-hover, #DCE8FB);
 }

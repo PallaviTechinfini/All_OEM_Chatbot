@@ -898,13 +898,57 @@ def _dt_str(v):
     return str(v)
 
 
-def _product_url(p):
-    """Store page for a saved product card (same URL rule as partfinder.html)."""
+def _active_shop_for_db(shop: str | None = None) -> str | None:
+    raw = str(shop or Config.get_active_shop_key() or "").strip()
+    if not raw:
+        return None
+    resolved = Config.resolve_shop_key(raw)
+    return resolved or raw.lower()
+
+
+def _normalize_shop_filter(shop: str | None) -> str | None:
+    raw = str(shop or "").strip().lower()
+    if not raw or raw == "all":
+        return None
+    if raw in ("_unassigned", "unassigned", "none", "legacy"):
+        return "_unassigned"
+    return Config.resolve_shop_key(raw) or raw
+
+
+def _shop_where_sql(shop_filter: str | None, col_expr: str = "shop") -> tuple[str, tuple]:
+    if not shop_filter:
+        return "", ()
+    if shop_filter == "_unassigned":
+        return f" AND COALESCE(NULLIF({col_expr}, ''), '') = ''", ()
+    return f" AND LOWER(COALESCE({col_expr}, '')) = %s", (shop_filter,)
+
+
+def _shop_meta(shop_key: str | None) -> tuple[str, str]:
+    """Return (display_label, primary_hex) for a store key."""
+    key = (shop_key or "").strip().lower()
+    if not key or key == "_unassigned":
+        return "Unassigned", "#6b8493"
+    cfg = Config.SHOPIFY_STORES.get(key) or {}
+    store_dom = (cfg.get("store") or "").strip()
+    label = store_dom.split(".")[0] if store_dom else key
+    color = ((cfg.get("theme") or {}).get("primary") or "#0aa6b4").strip()
+    return label or key, color
+
+
+def _product_url(p, shop_key: str | None = None):
+    """Store page for a saved product card resolved against that session's store."""
+    for u_field in ("redirect_url", "url", "search_url"):
+        u = str(p.get(u_field) or "").strip()
+        if u.lower().startswith(("http://", "https://")):
+            return u
     handle = (p.get("handle") or "").strip()
     if handle:
-        return f"https://genuinereplacementparts.com/products/{handle}"
-    u = (p.get("search_url") or "").strip()
-    return u if u.lower().startswith(("http://", "https://")) else None
+        key = _normalize_shop_filter(shop_key)
+        cfg = Config.SHOPIFY_STORES.get(key) if key and key != "_unassigned" else None
+        pub = ((cfg or {}).get("public_url") or "").strip().rstrip("/")
+        if pub:
+            return f"{pub}/products/{handle}"
+    return None
 
 
 def _build_product_lookup(msg_rows):
@@ -912,6 +956,7 @@ def _build_product_lookup(msg_rows):
     msg_rows are newest-first, so the first hit for a key is the latest version."""
     lookup = {}
     for r in msg_rows:
+        row_shop = r.get("shop")
         try:
             items = json.loads(r["products"] or "[]")
         except Exception:
@@ -928,7 +973,8 @@ def _build_product_lookup(msg_rows):
                 "handle": p.get("handle"),
                 "product_type": p.get("product_type"),
                 "short_reason": p.get("short_reason"),
-                "url": _product_url(p),
+                "url": _product_url(p, row_shop),
+                "shop": row_shop or "",
             }
             for key in (p.get("product_id"), p.get("sku"), p.get("handle")):
                 if key:
@@ -940,12 +986,15 @@ def _product_details(lookup, pid):
     return lookup.get(str(pid or "").strip().lower())
 
 
-def ensure_session(session_id: str):
+def ensure_session(session_id: str, shop: str | None = None):
+    shop_key = _active_shop_for_db(shop)
     with get_db() as (conn, cursor):
         cursor.execute(
-            """INSERT IGNORE INTO sessions (id, first_message_at, last_message_at)
-               VALUES (%s, %s, %s)""",
-            (session_id, _now(), _now()),
+            """INSERT INTO sessions (id, shop, first_message_at, last_message_at)
+               VALUES (%s, %s, %s, %s)
+               ON DUPLICATE KEY UPDATE
+                 shop = COALESCE(NULLIF(shop, ''), VALUES(shop))""",
+            (session_id, shop_key, _now(), _now()),
         )
 
 
@@ -964,8 +1013,10 @@ def save_message(
     products=None,
     tokens_input=0,
     tokens_output=0,
+    shop=None,
 ):
-    ensure_session(session_id)
+    shop_key = _active_shop_for_db(shop)
+    ensure_session(session_id, shop=shop_key)
     now = _now()
 
     with get_db() as (conn, cursor):
@@ -998,9 +1049,10 @@ def save_message(
                message_count = message_count + 1,
                tokens_total = tokens_total + %s,
                duration_seconds = TIMESTAMPDIFF(SECOND, first_message_at, %s),
-               first_intent = COALESCE(first_intent, %s)
+               first_intent = COALESCE(first_intent, %s),
+               shop = COALESCE(NULLIF(shop, ''), %s)
                WHERE id = %s""",
-            (now, tokens_input + tokens_output, now, intent, session_id),
+            (now, tokens_input + tokens_output, now, intent, shop_key, session_id),
         )
 
     return message_id
@@ -1111,137 +1163,109 @@ def save_ai_call(
 # ---------------------------------------------------------------------------
 # Save Product Event
 # ---------------------------------------------------------------------------
-def save_product_event(session_id, message_id, product_id, event_type):
+def save_product_event(session_id, message_id, product_id, event_type, shop=None):
+    shop_key = _active_shop_for_db(shop)
     with get_db() as (conn, cursor):
         cursor.execute(
             """INSERT INTO product_events
-               (session_id, message_id, product_id, event_type, created_at)
-               VALUES (%s,%s,%s,%s,%s)""",
-            (session_id, message_id, product_id, event_type, _now()),
+               (session_id, shop, message_id, product_id, event_type, created_at)
+               VALUES (%s,%s,%s,%s,%s,%s)""",
+            (session_id, shop_key, message_id, product_id, event_type, _now()),
         )
+
+
+def _get_product_events(range_, start, end, event_type: str, time_field: str, shop=None):
+    _, threshold, upper = _bucket_expr(range_, start, end)
+    shop_filter = _normalize_shop_filter(shop)
+    eff_shop_expr = "COALESCE(NULLIF(pe.shop, ''), NULLIF(s.shop, ''))"
+    shop_sql, shop_params = _shop_where_sql(shop_filter, eff_shop_expr)
+    msg_shop_sql, msg_shop_params = _shop_where_sql(shop_filter, "s.shop")
+
+    with get_db() as (conn, cursor):
+        cursor.execute(
+            f"""SELECT pe.product_id, pe.session_id, pe.created_at,
+                       {eff_shop_expr} AS shop
+                FROM product_events pe
+                LEFT JOIN sessions s ON s.id = pe.session_id
+                WHERE pe.event_type = %s
+                  AND DATE(pe.created_at) >= {threshold}
+                  AND DATE(pe.created_at) <= {upper}
+                  {shop_sql}
+                ORDER BY pe.created_at DESC""",
+            (event_type, *shop_params),
+        )
+        rows = cursor.fetchall()
+
+        cursor.execute(
+            f"""SELECT m.products, s.shop AS shop
+                FROM messages m
+                LEFT JOIN sessions s ON s.id = m.session_id
+                WHERE m.products IS NOT NULL AND m.products <> '[]'
+                  AND DATE(m.created_at) >= DATE_SUB({threshold}, INTERVAL 1 DAY)
+                  AND DATE(m.created_at) <= {upper}
+                  {msg_shop_sql}
+                ORDER BY m.id DESC
+                LIMIT 5000""",
+            msg_shop_params,
+        )
+        lookup = _build_product_lookup(cursor.fetchall())
+
+    product_map = {}
+    session_set = set()
+
+    for row in rows:
+        pid = row["product_id"] or "unknown"
+        row_shop = (row.get("shop") or "").strip().lower()
+        group_key = f"{row_shop}||{pid}" if not shop_filter else pid
+        if group_key not in product_map:
+            shop_label, shop_color = _shop_meta(row_shop or "_unassigned")
+            product_map[group_key] = {
+                "product_id": pid,
+                "count": 0,
+                time_field: None,
+                "shop": row_shop,
+                "shop_label": shop_label if row_shop else "",
+                "shop_color": shop_color,
+            }
+
+        product_map[group_key]["count"] += 1
+
+        if product_map[group_key][time_field] is None:
+            product_map[group_key][time_field] = _dt_str(row["created_at"])
+
+        if row["session_id"]:
+            session_set.add(row["session_id"])
+
+    by_product = sorted(
+        [
+            {**v, "details": _product_details(lookup, v["product_id"])}
+            for v in product_map.values()
+        ],
+        key=lambda x: x["count"],
+        reverse=True,
+    )
+
+    return {
+        "status": "success",
+        "total_events": len(rows),
+        "unique_products": len({v["product_id"] for v in product_map.values()}),
+        "unique_sessions": len(session_set),
+        "by_product": by_product,
+    }
 
 
 # ---------------------------------------------------------------------------
 # Get Cart Events
 # ---------------------------------------------------------------------------
-def get_cart_events(range_, start=None, end=None):
-    _, threshold, upper = _bucket_expr(range_, start, end)
-
-    with get_db() as (conn, cursor):
-        cursor.execute(
-            f"""SELECT product_id, session_id, created_at
-                FROM product_events
-                WHERE event_type = 'add_to_cart'
-                  AND DATE(created_at) >= {threshold}
-                  AND DATE(created_at) <= {upper}
-                ORDER BY created_at DESC"""
-        )
-        rows = cursor.fetchall()
-
-        cursor.execute(
-            f"""SELECT products FROM messages
-                WHERE products IS NOT NULL AND products <> '[]'
-                  AND DATE(created_at) >= DATE_SUB({threshold}, INTERVAL 1 DAY)
-                  AND DATE(created_at) <= {upper}
-                ORDER BY id DESC
-                LIMIT 5000"""
-        )
-        lookup = _build_product_lookup(cursor.fetchall())
-
-    product_map = {}
-    session_set = set()
-
-    for row in rows:
-        pid = row["product_id"] or "unknown"
-        if pid not in product_map:
-            product_map[pid] = {"count": 0, "last_added": None}
-
-        product_map[pid]["count"] += 1
-
-        if product_map[pid]["last_added"] is None:
-            product_map[pid]["last_added"] = _dt_str(row["created_at"])
-
-        if row["session_id"]:
-            session_set.add(row["session_id"])
-
-    by_product = sorted(
-        [
-            {"product_id": k, **v, "details": _product_details(lookup, k)}
-            for k, v in product_map.items()
-        ],
-        key=lambda x: x["count"],
-        reverse=True,
-    )
-
-    return {
-        "status": "success",
-        "total_events": len(rows),
-        "unique_products": len(product_map),
-        "unique_sessions": len(session_set),
-        "by_product": by_product,
-    }
+def get_cart_events(range_, start=None, end=None, shop=None):
+    return _get_product_events(range_, start, end, "add_to_cart", "last_added", shop=shop)
 
 
 # ---------------------------------------------------------------------------
 # Get Click Events ("View details" clicks) - same shape as get_cart_events
 # ---------------------------------------------------------------------------
-def get_click_events(range_, start=None, end=None):
-    _, threshold, upper = _bucket_expr(range_, start, end)
-
-    with get_db() as (conn, cursor):
-        cursor.execute(
-            f"""SELECT product_id, session_id, created_at
-                FROM product_events
-                WHERE event_type = 'view_details'
-                  AND DATE(created_at) >= {threshold}
-                  AND DATE(created_at) <= {upper}
-                ORDER BY created_at DESC"""
-        )
-        rows = cursor.fetchall()
-
-        # product details (title, image, sku...) saved with the chat messages
-        cursor.execute(
-            f"""SELECT products FROM messages
-                WHERE products IS NOT NULL AND products <> '[]'
-                  AND DATE(created_at) >= DATE_SUB({threshold}, INTERVAL 1 DAY)
-                  AND DATE(created_at) <= {upper}
-                ORDER BY id DESC
-                LIMIT 5000"""
-        )
-        lookup = _build_product_lookup(cursor.fetchall())
-
-    product_map = {}
-    session_set = set()
-
-    for row in rows:
-        pid = row["product_id"] or "unknown"
-        if pid not in product_map:
-            product_map[pid] = {"count": 0, "last_clicked": None}
-
-        product_map[pid]["count"] += 1
-
-        if product_map[pid]["last_clicked"] is None:
-            product_map[pid]["last_clicked"] = _dt_str(row["created_at"])
-
-        if row["session_id"]:
-            session_set.add(row["session_id"])
-
-    by_product = sorted(
-        [
-            {"product_id": k, **v, "details": _product_details(lookup, k)}
-            for k, v in product_map.items()
-        ],
-        key=lambda x: x["count"],
-        reverse=True,
-    )
-
-    return {
-        "status": "success",
-        "total_events": len(rows),
-        "unique_products": len(product_map),
-        "unique_sessions": len(session_set),
-        "by_product": by_product,
-    }
+def get_click_events(range_, start=None, end=None, shop=None):
+    return _get_product_events(range_, start, end, "view_details", "last_clicked", shop=shop)
 
 
 def _map_intent(intent):
@@ -1271,10 +1295,12 @@ def _bucket_expr(range_: str, start=None, end=None) -> tuple[str, str, str]:
     return "%Y-%m-%d %H:00", "CURDATE()", OPEN_END  # daily (and fallback)
 
 
-def get_overview(range_: str, start=None, end=None) -> dict:
+def get_overview(range_: str, start=None, end=None, shop=None) -> dict:
     from datetime import datetime, timedelta
 
     bucket_fmt, threshold, upper = _bucket_expr(range_, start, end)
+    shop_filter = _normalize_shop_filter(shop)
+    shop_sql, shop_params = _shop_where_sql(shop_filter, "shop")
     INTENTS = (
         "product_search",
         "compatibility",
@@ -1298,7 +1324,9 @@ def get_overview(range_: str, start=None, end=None) -> dict:
                 WHERE DATE(first_message_at) >= {threshold}
                   AND DATE(first_message_at) <= {upper}
                   AND first_intent IS NOT NULL
-                GROUP BY first_intent"""
+                  {shop_sql}
+                GROUP BY first_intent""",
+            shop_params,
         )
         rows = cursor.fetchall()
 
@@ -1316,8 +1344,10 @@ def get_overview(range_: str, start=None, end=None) -> dict:
                 WHERE DATE(first_message_at) >= {threshold}
                   AND DATE(first_message_at) <= {upper}
                   AND first_intent IS NOT NULL
+                  {shop_sql}
                 GROUP BY bucket, first_intent
-                ORDER BY bucket"""
+                ORDER BY bucket""",
+            shop_params,
         )
         ts_rows = cursor.fetchall()
 
@@ -1365,24 +1395,111 @@ def get_overview(range_: str, start=None, end=None) -> dict:
                 FROM sessions
                 WHERE DATE(first_message_at) >= {threshold}
                   AND DATE(first_message_at) <= {upper}
+                  {shop_sql}
                 GROUP BY bucket
-                ORDER BY bucket"""
+                ORDER BY bucket""",
+            shop_params,
         )
         sess_rows = cursor.fetchall()
 
         sess_labels = [r["bucket"] for r in sess_rows]
         sess_counts = [r["cnt"] for r in sess_rows]
 
+        # 4. Store-wise breakdown across configured stores (+ any legacy/unassigned)
+        cursor.execute(
+            f"""SELECT COALESCE(NULLIF(LOWER(shop), ''), '_unassigned') as shop_key,
+                       COUNT(*) as sessions,
+                       COALESCE(SUM(message_count), 0) as messages,
+                       COALESCE(SUM(tokens_total), 0) as tokens_total
+                FROM sessions
+                WHERE DATE(first_message_at) >= {threshold}
+                  AND DATE(first_message_at) <= {upper}
+                GROUP BY shop_key"""
+        )
+        store_sess_rows = cursor.fetchall()
+
+        cursor.execute(
+            f"""SELECT COALESCE(NULLIF(LOWER(COALESCE(NULLIF(pe.shop, ''), s.shop)), ''), '_unassigned') as shop_key,
+                       pe.event_type,
+                       COUNT(*) as cnt
+                FROM product_events pe
+                LEFT JOIN sessions s ON s.id = pe.session_id
+                WHERE pe.event_type IN ('add_to_cart', 'view_details')
+                  AND DATE(pe.created_at) >= {threshold}
+                  AND DATE(pe.created_at) <= {upper}
+                GROUP BY shop_key, pe.event_type"""
+        )
+        store_ev_rows = cursor.fetchall()
+
+    store_map = {}
+    for sk, cfg in Config.SHOPIFY_STORES.items():
+        lbl, col = _shop_meta(sk)
+        store_map[sk] = {
+            "shop": sk,
+            "label": lbl,
+            "domain": (cfg.get("store") or "").strip(),
+            "color": col,
+            "sessions": 0,
+            "messages": 0,
+            "tokens_total": 0,
+            "cart_clicks": 0,
+            "view_clicks": 0,
+        }
+
+    def _ensure_store_slot(sk: str):
+        if sk not in store_map:
+            lbl, col = _shop_meta(sk)
+            cfg = Config.SHOPIFY_STORES.get(sk) or {}
+            store_map[sk] = {
+                "shop": sk,
+                "label": lbl,
+                "domain": (cfg.get("store") or "").strip(),
+                "color": col,
+                "sessions": 0,
+                "messages": 0,
+                "tokens_total": 0,
+                "cart_clicks": 0,
+                "view_clicks": 0,
+            }
+        return store_map[sk]
+
+    for r in store_sess_rows:
+        sk = r["shop_key"]
+        slot = _ensure_store_slot(sk)
+        slot["sessions"] = int(r["sessions"] or 0)
+        slot["messages"] = int(r["messages"] or 0)
+        slot["tokens_total"] = int(r["tokens_total"] or 0)
+
+    for r in store_ev_rows:
+        sk = r["shop_key"]
+        slot = _ensure_store_slot(sk)
+        if r["event_type"] == "add_to_cart":
+            slot["cart_clicks"] = int(r["cnt"] or 0)
+        elif r["event_type"] == "view_details":
+            slot["view_clicks"] = int(r["cnt"] or 0)
+
+    store_breakdown = [
+        v
+        for k, v in store_map.items()
+        if k != "_unassigned"
+        or v["sessions"] > 0
+        or v["cart_clicks"] > 0
+        or v["view_clicks"] > 0
+    ]
+
     return {
         "status": "success",
         "scenario_counts": scenario_counts,
         "intent_timeseries": {"labels": labels, "series": series},
         "session_timeseries": {"labels": sess_labels, "counts": sess_counts},
+        "store_breakdown": store_breakdown,
     }
 
 
-def get_sessions_for_bucket(range_: str, bucket: str, start=None, end=None):
+def get_sessions_for_bucket(range_: str, bucket: str, start=None, end=None, shop=None):
     bucket_fmt, threshold, upper = _bucket_expr(range_, start, end)
+    shop_filter = _normalize_shop_filter(shop)
+    shop_sql, shop_params = _shop_where_sql(shop_filter, "shop")
 
     with get_db() as (conn, cursor):
 
@@ -1390,15 +1507,18 @@ def get_sessions_for_bucket(range_: str, bucket: str, start=None, end=None):
             cursor.execute(
                 f"""SELECT * FROM sessions
                     WHERE DATE_FORMAT(first_message_at, '{bucket_fmt}') = %s
+                      {shop_sql}
                     ORDER BY first_message_at DESC""",
-                (bucket,),
+                (bucket, *shop_params),
             )
         else:
             cursor.execute(
                 f"""SELECT * FROM sessions
                     WHERE DATE(first_message_at) >= {threshold}
                       AND DATE(first_message_at) <= {upper}
-                    ORDER BY first_message_at DESC"""
+                      {shop_sql}
+                    ORDER BY first_message_at DESC""",
+                shop_params,
             )
 
         sess_rows = cursor.fetchall()
@@ -1418,9 +1538,24 @@ def get_sessions_for_bucket(range_: str, bucket: str, start=None, end=None):
             )
             model_rows = cursor.fetchall()
 
+            cursor.execute(
+                """SELECT product_id, event_type, created_at
+                   FROM product_events
+                   WHERE session_id = %s
+                   ORDER BY id""",
+                (s["id"],),
+            )
+            ev_rows = cursor.fetchall()
+
+            s_shop = (s.get("shop") or "").strip().lower()
+            shop_label, shop_color = _shop_meta(s_shop or "_unassigned")
+
             raw.append(
                 {
                     "session_id": s["id"],
+                    "shop": s_shop,
+                    "shop_label": shop_label if s_shop else "Unassigned",
+                    "shop_color": shop_color,
                     "first_message_at": _dt_str(s["first_message_at"]),
                     "last_message_at": _dt_str(s["last_message_at"]),
                     "message_count": s["message_count"],
@@ -1428,6 +1563,14 @@ def get_sessions_for_bucket(range_: str, bucket: str, start=None, end=None):
                     "tokens_total": s["tokens_total"] or 0,
                     "duration_seconds": s["duration_seconds"] or 0,
                     "model_names": [r["model"] for r in model_rows],
+                    "events": [
+                        {
+                            "product_id": ev["product_id"],
+                            "event_type": ev["event_type"],
+                            "created_at": _dt_str(ev["created_at"]),
+                        }
+                        for ev in ev_rows
+                    ],
                     "messages": [
                         {
                             "id": m["id"],

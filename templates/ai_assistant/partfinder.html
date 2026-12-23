@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;500;600;700;800;900&family=Raleway:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/partfinder.css', v=29) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/partfinder.css', v=30) }}">
     {% if STORE_THEME and not STORE_THEME.is_default %}
     <style id="pf-store-theme">
         :root,
@@ -5770,6 +5770,7 @@
                         if ((S.preview || []).length) renderPreviewCauses(el);
                         else if (typeof renderOnboardingGuide === "function") renderOnboardingGuide(el);
                         addMismatchBanner(el);
+                        el.scrollTop = 0;
                     });
                     ["final-count", "catalog-count", "ai-count"].forEach(id => {const el = $(id); if (el) el.innerText = 0;});
                     if (typeof updateHeaderProductsCount === "function") updateHeaderProductsCount();

@@ -1593,7 +1593,7 @@ def _parse_rich_skus(raw, label: str = "") -> list[str]:
                     parsed.extend(
                         [
                             tok.strip()
-                            for tok in str(node.get("value", "")).split(",")
+                            for tok in re.split(r"[,;\n\r]+", str(node.get("value", "")))
                             if tok.strip()
                         ]
                     )
@@ -1606,7 +1606,7 @@ def _parse_rich_skus(raw, label: str = "") -> list[str]:
             logger.warning(
                 f"_parse_rich_skus ({label}): JSON parse failed: {exc} | raw[:200]={s[:200]!r}"
             )
-    return [tok.strip() for tok in s.split(",") if tok.strip()]
+    return [tok.strip() for tok in re.split(r"[,;\n\r]+", s) if tok.strip()]
 
 
 def _parse_parts_from_meta(meta: dict) -> list[str]:
@@ -2112,25 +2112,37 @@ def verify_with_shopify(detected: dict) -> dict:
     def _lookup(field_value):
         field, value = field_value
         val_clean = str(value).strip()
-        val_upper = val_clean.upper()
         val_norm = _norm_sku(val_clean)
         q_esc = _clean_query_term(val_clean)
         logger.info(f"verify_with_shopify checking field={field}, value={value}")
 
-        # 1. Exact SKU match using lightweight GraphQL query
-        sku_hits = _query_variants_shopify(
-            f'sku:"{q_esc}"', first=10, gql=_LIGHT_VARIANT_QUERY
-        )
-        if sku_hits:
-            for hit in sku_hits:
+        def _match_hits(hits_list: list[dict]) -> tuple[str, str] | None:
+            exact_hits = [
+                h for h in (hits_list or []) if _norm_sku(h.get("sku")) == val_norm
+            ]
+            for hit in exact_hits:
                 ptype = (hit.get("product_type") or "").strip().lower()
                 if ptype == "model":
                     _seed_model_info(hit, val_norm)
                     _mark_catalog_verified(val_clean)
                     return "model_number", value
-                if ptype in part_types:
+            for hit in exact_hits:
+                ptype = (hit.get("product_type") or "").strip().lower()
+                if ptype in part_types or (ptype and ptype != "model"):
                     _mark_catalog_verified(val_clean)
                     return "part_number", value
+            if exact_hits:
+                _mark_catalog_verified(val_clean)
+                return "part_number", value
+            return None
+
+        # 1. Exact SKU match using lightweight GraphQL query
+        sku_hits = _query_variants_shopify(
+            f'sku:"{q_esc}"', first=10, gql=_LIGHT_VARIANT_QUERY
+        )
+        matched = _match_hits(sku_hits)
+        if matched:
+            return matched
 
         # 2. Parallel loose variant + Model product search (for separator variants)
         with ThreadPoolExecutor(max_workers=2) as sub_pool:
@@ -2148,23 +2160,14 @@ def verify_with_shopify(detected: dict) -> dict:
             )
             all_hits = f_model.result() + f_loose.result()
 
-        for hit in all_hits:
-            if _norm_sku(hit.get("sku")) == val_norm:
-                ptype = (hit.get("product_type") or "").strip().lower()
-                if ptype == "model":
-                    _seed_model_info(hit, val_norm)
-                    _mark_catalog_verified(val_clean)
-                    return "model_number", value
-                if ptype in part_types:
-                    _mark_catalog_verified(val_clean)
-                    return "part_number", value
+        matched = _match_hits(all_hits)
+        if matched:
+            return matched
 
         # 3. Appears inside a hit's custom.models metafield -> model_number
         for hit in all_hits:
-            models_raw = str(
-                ((hit.get("meta") or {}).get("custom") or {}).get("models", "")
-            ).upper()
-            if val_upper in models_raw:
+            models_list = _parse_models_from_meta(hit.get("meta") or {}, val_clean)
+            if any(_norm_sku(m) == val_norm for m in models_list):
                 _mark_catalog_verified(val_clean)
                 return "model_number", value
 

@@ -25,12 +25,14 @@ TABLES: list[tuple[str, str]] = [
         """
         CREATE TABLE IF NOT EXISTS sessions (
             id VARCHAR(255) PRIMARY KEY,
+            shop VARCHAR(64) NULL,
             first_message_at DATETIME,
             last_message_at DATETIME,
             message_count INT DEFAULT 0,
             first_intent VARCHAR(100),
             tokens_total INT DEFAULT 0,
-            duration_seconds INT DEFAULT 0
+            duration_seconds INT DEFAULT 0,
+            INDEX idx_sessions_shop (shop)
         )
         """,
     ),
@@ -96,10 +98,12 @@ TABLES: list[tuple[str, str]] = [
         CREATE TABLE IF NOT EXISTS product_events (
             id INT AUTO_INCREMENT PRIMARY KEY,
             session_id VARCHAR(255),
+            shop VARCHAR(64) NULL,
             message_id INT,
             product_id VARCHAR(255),
             event_type VARCHAR(50),
-            created_at DATETIME
+            created_at DATETIME,
+            INDEX idx_product_events_shop (shop)
         )
         """,
     ),
@@ -158,6 +162,39 @@ def ensure_database(
         conn.close()
 
 
+def _ensure_shop_columns(cursor) -> None:
+    """Idempotently add `shop` column + index to existing sessions/product_events."""
+    for table, after_col, idx_name in (
+        ("sessions", "id", "idx_sessions_shop"),
+        ("product_events", "session_id", "idx_product_events_shop"),
+    ):
+        cursor.execute(
+            """
+            SELECT COLUMN_NAME
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND COLUMN_NAME = 'shop'
+            """,
+            (table,),
+        )
+        if not cursor.fetchone():
+            cursor.execute(
+                f"ALTER TABLE `{table}` ADD COLUMN `shop` VARCHAR(64) NULL AFTER `{after_col}`"
+            )
+            logger.info("Migration: added column '%s.shop'.", table)
+
+        cursor.execute(
+            """
+            SELECT INDEX_NAME
+            FROM INFORMATION_SCHEMA.STATISTICS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND INDEX_NAME = %s
+            """,
+            (table, idx_name),
+        )
+        if not cursor.fetchone():
+            cursor.execute(f"ALTER TABLE `{table}` ADD INDEX `{idx_name}` (`shop`)")
+            logger.info("Migration: added index '%s' on '%s'.", idx_name, table)
+
+
 def ensure_tables(cursor) -> tuple[list[str], list[str]]:
     """Check each required table; create only those that do not exist.
 
@@ -187,6 +224,7 @@ def ensure_tables(cursor) -> tuple[list[str], list[str]]:
             logger.info("Created table '%s'.", table_name)
             created_tables.append(table_name)
 
+    _ensure_shop_columns(cursor)
     return created_tables, existing_tables
 
 

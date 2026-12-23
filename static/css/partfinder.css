@@ -3482,13 +3482,17 @@
 }
 
 #final-products-list::-webkit-scrollbar {
-    width: 1px;
+    width: 6px;
 }
-
 
 /* Handle */
 #final-products-list::-webkit-scrollbar-thumb {
-    background: var(--fg-blue, #1360c5);
+    background: #CBD5E1;
+    border-radius: 3px;
+}
+
+#final-products-list::-webkit-scrollbar-thumb:hover {
+    background: #94A3B8;
 }
 
 
@@ -5279,6 +5283,8 @@ body.hide-pricing .pf-card__actions {
     background: #F6F7F9;
     border: 0;
     border-right: 1px solid var(--fg-line);
+    min-height: 0;
+    align-self: stretch;
 }
 
 #chat-section[data-parts="open"] .pf-parts {
@@ -5288,14 +5294,17 @@ body.hide-pricing .pf-card__actions {
 }
 
 #chat-section .pf-parts__in {
-    min-width: 0;
+    min-width: 0 !important;
+    width: 100% !important;
+    flex: 1 1 auto;
+    min-height: 0;
     background: #F6F7F9;
 }
 
 #chat-section .pf-parts__in .tab-panel.active {
     flex: 1 1 auto;
     min-height: 0;
-    overflow-y: auto;
+    overflow: hidden !important;
 }
 
 #chat-section .pf-parts .products-list,
@@ -5304,6 +5313,10 @@ body.hide-pricing .pf-card__actions {
     padding: 0 !important;
     gap: 0 !important;
     grid-template-columns: none !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    flex: 1 1 auto;
+    min-height: 0;
 }
 
 /* ---- white head: appliance + filter tabs ---- */
@@ -7362,7 +7375,8 @@ span.pf-stream-text p {
     flex-direction: row;
     align-items: flex-start;
     gap: 10px;
-    align-self: stretch;
+    width: auto;
+    max-width: 100%;
     padding: 12px 14px;
     background: #FFF8E6;
     border: 1px solid #E8B44A;
@@ -7371,8 +7385,15 @@ span.pf-stream-text p {
     color: #121826;
 }
 
+#chat-section .pfx-mm-banner > span {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-wrap: break-word;
+}
+
 #chat-section .pfx-mm-banner .pf-ic {
     flex: none;
+    margin-top: 2px;
     color: #6B4600;
 }
 
@@ -7382,7 +7403,42 @@ span.pf-stream-text p {
 
 #chat-section .products-list>.pfx-mm-banner,
 #chat-section .pfx-mm-banner:only-child {
-    margin: 24px 24px 0;
+    width: auto !important;
+    margin: 16px 18px 0;
+}
+
+/* Left-pane onboarding spacing inside #chat-section (keeps all copy identical) */
+#chat-section .pf-parts .pf-onboard {
+    padding: 16px 18px 18px !important;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+#chat-section .pf-parts .pf-onboard__sub {
+    margin: 0 0 12px;
+}
+
+#chat-section .pf-parts .pf-onboard__steps {
+    gap: 2px;
+    margin-bottom: 14px;
+}
+
+#chat-section .pf-parts .pf-onboard__step {
+    gap: 12px;
+    padding: 6px 0;
+}
+
+#chat-section .pf-parts .pf-onboard__divider {
+    margin: 14px 0 10px;
+}
+
+#chat-section .pf-parts .pf-onboard__tiles {
+    gap: 8px;
+    margin-top: 8px;
+}
+
+#chat-section .pf-parts .pf-onboard__tile {
+    padding: 10px 8px;
 }
 
 /* welcome state never opens scrolled */

@@ -986,15 +986,17 @@ Rules:
   * "compatible": Clearly confirm YES, the part(s) are compatible with the model (use part_title/part_number or shown_parts and model_number from facts). If brand_note is non-empty, include that cross-brand note naturally.
   * "not_compatible": Clearly say NO, the part is not compatible with that model (not in its compatible parts list). Mention if part_found is false (ask them to double-check the part number) or include brand_note if present. Let them know you've cleared that part and ask which part name or correct part number they need for the model.
   * "unknown": Clearly say you couldn't verify compatibility between that part and model in our catalog, so you wouldn't recommend ordering it without confirming. Include brand_note if present, and invite them to share the part name or correct part number for the model.
-  * "need_model": Acknowledge the part (part_number / part_title / part_vendor, or shown_parts) and ask for their appliance model number (or offer to tap Scan) so you can verify compatibility.
+  * "need_part": Acknowledge the model already provided in facts (model_number, plus model_brand/model_appliance if non-empty) in a friendly, natural way, and ask only for the part number or part name they want to check for compatibility. Do NOT ask for the model number again.
+  * "need_model": Acknowledge the part already provided (part_number / part_title / part_vendor, or shown_parts) in a friendly way, and ask only for their appliance model number (or invite them to tap Scan) so you can verify compatibility. Do NOT ask for the part again.
   * "part_not_found": Say you couldn't find that part number in our catalog and ask them to double-check the part number or share their model number.
-  * "need_part_or_model": Politely ask for the part number (or part name) and appliance model number so you can check compatibility.
+  * "unverified_code": Say you checked for the code in facts (code) in our catalog and couldn't confirm yet whether it's an appliance model number or a part number; politely ask them to share their appliance model number (if code is a part) or the part number/name (if code is a model) so you can verify compatibility.
+  * "need_part_or_model": Check facts — if model_number is present, ask only for the part number or part name; if part_number is present, ask only for the model number; if neither is present, warmly ask for both the part number (or part name) and their appliance model number (or suggest tapping Scan) so you can check compatibility. Write a fresh, natural sentence rather than repeating canned phrasing.
 
 Return ONLY JSON: {{"message": ""}}"""
     result = _call_openai(
         prompt,
         model=model,
-        temperature=0.3,
+        temperature=0.45,
         session_id=session_id,
         call_type="compatibility_reply",
     )

@@ -556,6 +556,7 @@ def partfinder_page(raw_text=None):
         ACTIVE_SHOP_NAME=(get_shop_display_name() if Config.has_active_shop() else ""),
         SUPPORT_CONTACT_INFO=(Config.get_support_contact() if Config.has_active_shop() else {}),
         SHOP_PUBLIC_URLS=Config.get_public_shop_urls(),
+        SHOP_OVERRIDES=Config.get_shop_overrides(),
         STORE_THEME=Config.get_store_theme(),
     )
 
@@ -6711,7 +6712,7 @@ def _parse_shop_arg() -> str | None:
         return None
     if raw in ("_unassigned", "unassigned", "none", "legacy"):
         return "_unassigned"
-    return Config.resolve_shop_key(raw) or raw
+    return Config.resolve_shop_key(raw, apply_override=False) or raw
 
 
 @app.route("/api/analytics/overview", methods=["GET"])

@@ -1031,21 +1031,28 @@
         const BASE_URL = {{BASE_URL | default ("") | tojson }};
         const DEFAULT_SHOP = {{DEFAULT_SHOP | default ("") | tojson }};
         const SHOP_PUBLIC_URLS = {{SHOP_PUBLIC_URLS | default ({}) | tojson }};
+        const SHOP_OVERRIDES = {{SHOP_OVERRIDES | default ({}) | tojson }};
         function resolveShopKey(hint) {
             const raw = String(hint || "").trim().toLowerCase();
             if (!raw) return "";
-            if (raw.includes("spark236") || raw === "spark") return "spark";
-            if (raw.includes("minal")) return "minal";
-            if (raw.includes("sony")) return "sony";
-            if (raw.includes("lenovo")) return "lenovo";
-            for (const [key, pubUrl] of Object.entries(SHOP_PUBLIC_URLS || {})) {
-                if (raw === key.toLowerCase()) return key;
-                try {
-                    const host = new URL(pubUrl).hostname.toLowerCase();
-                    if (host && (raw === host || raw.includes(host.split(".")[0]))) return key;
-                } catch (_) {}
+            let matched = "";
+            if (raw.includes("spark236") || raw === "spark") matched = "spark";
+            else if (raw.includes("minal")) matched = "minal";
+            else if (raw.includes("sony")) matched = "sony";
+            else if (raw.includes("lenovo")) matched = "lenovo";
+            else {
+                for (const [key, pubUrl] of Object.entries(SHOP_PUBLIC_URLS || {})) {
+                    if (raw === key.toLowerCase()) { matched = key; break; }
+                    try {
+                        const host = new URL(pubUrl).hostname.toLowerCase();
+                        if (host && (raw === host || raw.includes(host.split(".")[0]))) {
+                            matched = key;
+                            break;
+                        }
+                    } catch (_) {}
+                }
             }
-            return "";
+            return (matched && SHOP_OVERRIDES && SHOP_OVERRIDES[matched]) || matched;
         }
         function detectActiveShop() {
             const qp = new URLSearchParams(window.location.search).get("shop");
@@ -4947,6 +4954,12 @@
             const overlay = document.getElementById('popupOverlay'), close = document.getElementById('closePopupBtn'), open = document.getElementById('start-chat-btn');
             // tell the website page to hide the iframe
             const notifyParentClose = () => {try {if (window.parent && window.parent !== window) window.parent.postMessage({source: "partfinder", type: "close"}, "*");} catch (e) { } };
+            try {
+                if (window.parent && window.parent !== window) {
+                    const bg = {{(STORE_THEME.launcher_bg if STORE_THEME is defined else "") | tojson }};
+                    if (bg) window.parent.postMessage({source: "partfinder", type: "launcher_theme", launcher_bg: bg}, "*");
+                }
+            } catch (e) { }
             // Listen for the parent website's reopen request
             window.addEventListener("message", function (e) {
 

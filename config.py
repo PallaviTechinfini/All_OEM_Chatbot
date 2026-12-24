@@ -304,7 +304,27 @@ class Config:
     }
 
     @classmethod
-    def resolve_shop_key(cls, shop_hint: str | None) -> str:
+    def get_shop_overrides(cls) -> dict[str, str]:
+        """Return active {source_shop: target_shop} test overrides from env.
+
+        Example: SPARK_SHOP_OVERRIDE=sony, MINAL_SHOP_OVERRIDE=lenovo.
+        Only applies when the target store exists and has admin credentials.
+        """
+        overrides: dict[str, str] = {}
+        for key in cls.SHOPIFY_STORES:
+            env_name = f"{key.upper()}_SHOP_OVERRIDE"
+            target = (os.getenv(env_name) or "").strip().lower()
+            if (
+                target
+                and target != key
+                and target in cls.SHOPIFY_STORES
+                and cls._has_admin_creds(cls.SHOPIFY_STORES.get(target))
+            ):
+                overrides[key] = target
+        return overrides
+
+    @classmethod
+    def resolve_shop_key(cls, shop_hint: str | None, apply_override: bool = True) -> str:
         """Normalize a shop key, store domain, or URL into a configured store key, or ''."""
         raw = str(shop_hint or "").strip().lower()
         if not raw:
@@ -319,6 +339,7 @@ class Config:
         if "." in host_no_www:
             candidates.add(host_no_www.split(".", 1)[0])
 
+        matched = ""
         for key, cfg in cls.SHOPIFY_STORES.items():
             store_dom = (cfg.get("store") or "").lower()
             pub_host = (urlparse(cfg.get("public_url") or "").hostname or "").lower()
@@ -330,8 +351,11 @@ class Config:
                 tokens.add(pub_host)
                 tokens.add(pub_host.removeprefix("www."))
             if candidates & tokens:
-                return key
-        return ""
+                matched = key
+                break
+        if matched and apply_override:
+            return cls.get_shop_overrides().get(matched, matched)
+        return matched
 
     @classmethod
     def set_active_shop(cls, shop_hint: str | None) -> str:

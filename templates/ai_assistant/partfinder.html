@@ -1036,6 +1036,15 @@
             if (!raw) return "";
             if (raw.includes("spark236") || raw === "spark") return "spark";
             if (raw.includes("minal")) return "minal";
+            if (raw.includes("sony")) return "sony";
+            if (raw.includes("lenovo")) return "lenovo";
+            for (const [key, pubUrl] of Object.entries(SHOP_PUBLIC_URLS || {})) {
+                if (raw === key.toLowerCase()) return key;
+                try {
+                    const host = new URL(pubUrl).hostname.toLowerCase();
+                    if (host && (raw === host || raw.includes(host.split(".")[0]))) return key;
+                } catch (_) {}
+            }
             return "";
         }
         function detectActiveShop() {

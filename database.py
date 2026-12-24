@@ -1433,6 +1433,8 @@ def get_overview(range_: str, start=None, end=None, shop=None) -> dict:
 
     store_map = {}
     for sk, cfg in Config.SHOPIFY_STORES.items():
+        if not Config.has_active_shop(sk):
+            continue
         lbl, col = _shop_meta(sk)
         store_map[sk] = {
             "shop": sk,

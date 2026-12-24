@@ -223,6 +223,84 @@ class Config:
                 "minaltest-store.myshopify.com",
             ),
         },
+        "sony": {
+            "key": "sony",
+            "store": (os.getenv("SONY_SHOPIFY_STORE") or "").strip(),
+            "access_token": (os.getenv("SONY_ACCESS_TOKEN") or "").strip(),
+            "client_id": (os.getenv("SONY_CLIENT_ID") or "").strip(),
+            "client_secret": (os.getenv("SONY_CLIENT_SECRET") or "").strip(),
+            "storefront_token": (os.getenv("SONY_STOREFRONT_ACCESS_TOKEN") or "").strip(),
+            "api_version": (os.getenv("SONY_API_VERSION") or "2025-01").strip(),
+            "public_url": (
+                os.getenv("SONY_PUBLIC_URL")
+                or (
+                    f"https://{(os.getenv('SONY_SHOPIFY_STORE') or '').strip()}"
+                    if (os.getenv("SONY_SHOPIFY_STORE") or "").strip()
+                    else ""
+                )
+            )
+            .strip()
+            .rstrip("/"),
+            "support_email": (os.getenv("SONY_SUPPORT_EMAIL") or "").strip(),
+            "support_phone": (os.getenv("SONY_SUPPORT_PHONE") or "").strip(),
+            "support_url": (os.getenv("SONY_SUPPORT_URL") or "").strip(),
+            "theme": {
+                "primary": _normalize_hex(
+                    os.getenv("SONY_PRIMARY_COLOR"), DEFAULT_PRIMARY_COLOR
+                ),
+                "accent": _normalize_hex(
+                    os.getenv("SONY_ACCENT_COLOR"), DEFAULT_ACCENT_COLOR
+                ),
+            },
+            "aliases": tuple(
+                x
+                for x in (
+                    "sony",
+                    (os.getenv("SONY_SHOPIFY_STORE") or "").strip().lower(),
+                    (os.getenv("SONY_SHOPIFY_STORE") or "").strip().lower().split(".")[0],
+                )
+                if x
+            ),
+        },
+        "lenovo": {
+            "key": "lenovo",
+            "store": (os.getenv("LENOVO_SHOPIFY_STORE") or "").strip(),
+            "access_token": (os.getenv("LENOVO_ACCESS_TOKEN") or "").strip(),
+            "client_id": (os.getenv("LENOVO_CLIENT_ID") or "").strip(),
+            "client_secret": (os.getenv("LENOVO_CLIENT_SECRET") or "").strip(),
+            "storefront_token": (os.getenv("LENOVO_STOREFRONT_ACCESS_TOKEN") or "").strip(),
+            "api_version": (os.getenv("LENOVO_API_VERSION") or "2025-01").strip(),
+            "public_url": (
+                os.getenv("LENOVO_PUBLIC_URL")
+                or (
+                    f"https://{(os.getenv('LENOVO_SHOPIFY_STORE') or '').strip()}"
+                    if (os.getenv("LENOVO_SHOPIFY_STORE") or "").strip()
+                    else ""
+                )
+            )
+            .strip()
+            .rstrip("/"),
+            "support_email": (os.getenv("LENOVO_SUPPORT_EMAIL") or "").strip(),
+            "support_phone": (os.getenv("LENOVO_SUPPORT_PHONE") or "").strip(),
+            "support_url": (os.getenv("LENOVO_SUPPORT_URL") or "").strip(),
+            "theme": {
+                "primary": _normalize_hex(
+                    os.getenv("LENOVO_PRIMARY_COLOR"), DEFAULT_PRIMARY_COLOR
+                ),
+                "accent": _normalize_hex(
+                    os.getenv("LENOVO_ACCENT_COLOR"), DEFAULT_ACCENT_COLOR
+                ),
+            },
+            "aliases": tuple(
+                x
+                for x in (
+                    "lenovo",
+                    (os.getenv("LENOVO_SHOPIFY_STORE") or "").strip().lower(),
+                    (os.getenv("LENOVO_SHOPIFY_STORE") or "").strip().lower().split(".")[0],
+                )
+                if x
+            ),
+        },
     }
 
     @classmethod

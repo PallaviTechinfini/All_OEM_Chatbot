@@ -187,7 +187,7 @@ app.config.update(
 
 db.init_db()  # create tables on startup if they don't exist
 _CORS_ORIGINS = [
-    "https://f28b-150-129-146-122.ngrok-free.app",
+    "https://db43-150-129-146-122.ngrok-free.app",
     "http://127.0.0.1:5000",
     "http://localhost:5000",
     "http://127.0.0.1:4040",
@@ -6614,6 +6614,8 @@ def _analytics_stores() -> list[dict]:
     """Return configured store metadata for the analytics store selector."""
     stores = []
     for key, cfg in Config.SHOPIFY_STORES.items():
+        if not Config.has_active_shop(key):
+            continue
         store_dom = (cfg.get("store") or "").strip()
         label = store_dom.split(".")[0] if store_dom else key
         color = ((cfg.get("theme") or {}).get("primary") or "#0aa6b4").strip()

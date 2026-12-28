@@ -2090,6 +2090,7 @@ def verify_with_shopify(detected: dict) -> dict:
         return verified
 
     part_types = {"part", "nla", "part with model", "part with model nla"}
+    both_meta: dict[str, dict] = {}
 
     def _seed_model_info(hit: dict, val_norm: str) -> None:
         if _norm_sku(hit.get("sku")) != val_norm:
@@ -2120,21 +2121,47 @@ def verify_with_shopify(detected: dict) -> dict:
             exact_hits = [
                 h for h in (hits_list or []) if _norm_sku(h.get("sku")) == val_norm
             ]
-            for hit in exact_hits:
-                ptype = (hit.get("product_type") or "").strip().lower()
-                if ptype == "model":
-                    _seed_model_info(hit, val_norm)
-                    _mark_catalog_verified(val_clean)
-                    return "model_number", value
-            for hit in exact_hits:
-                ptype = (hit.get("product_type") or "").strip().lower()
-                if ptype in part_types or (ptype and ptype != "model"):
-                    _mark_catalog_verified(val_clean)
-                    return "part_number", value
-            if exact_hits:
+            if not exact_hits:
+                return None
+
+            model_hits = [
+                h
+                for h in exact_hits
+                if (h.get("product_type") or "").strip().lower() == "model"
+            ]
+            part_hits = [
+                h
+                for h in exact_hits
+                if (
+                    (h.get("product_type") or "").strip().lower() in part_types
+                    or (
+                        (h.get("product_type") or "").strip()
+                        and (h.get("product_type") or "").strip().lower() != "model"
+                    )
+                )
+            ]
+
+            if model_hits and part_hits:
+                _seed_model_info(model_hits[0], val_norm)
+                _mark_catalog_verified(val_clean)
+                both_meta[val_norm] = {
+                    "code": value,
+                    "model_title": str(model_hits[0].get("title") or "").strip(),
+                    "part_title": str(part_hits[0].get("title") or "").strip(),
+                }
+                return "both", value
+
+            if model_hits:
+                _seed_model_info(model_hits[0], val_norm)
+                _mark_catalog_verified(val_clean)
+                return "model_number", value
+
+            if part_hits:
                 _mark_catalog_verified(val_clean)
                 return "part_number", value
-            return None
+
+            _mark_catalog_verified(val_clean)
+            return "part_number", value
 
         # 1. Exact SKU match using lightweight GraphQL query
         sku_hits = _query_variants_shopify(
@@ -2173,6 +2200,20 @@ def verify_with_shopify(detected: dict) -> dict:
 
         return field, value
 
+    def _record_result(res_field: str, res_value: str) -> None:
+        if not res_value:
+            return
+        if res_field == "both":
+            verified.setdefault("part_number", res_value)
+            info = both_meta.get(_norm_sku(res_value)) or {
+                "code": res_value,
+                "model_title": "",
+                "part_title": "",
+            }
+            verified.setdefault("both_codes", []).append(info)
+        else:
+            verified[res_field] = res_value
+
     multi = detected.get("candidates") or []
     if len(multi) > 1:
         with ThreadPoolExecutor(max_workers=4) as ex:
@@ -2183,7 +2224,9 @@ def verify_with_shopify(detected: dict) -> dict:
                 )
             )
         for res_field, res_value in results:
-            if (
+            if res_field == "both" and "part_number" not in verified:
+                _record_result(res_field, res_value)
+            elif (
                 res_field in ("part_number", "model_number")
                 and res_field not in verified
             ):
@@ -2198,7 +2241,7 @@ def verify_with_shopify(detected: dict) -> dict:
         for future in as_completed(futures):
             result_field, result_value = future.result()
             if result_value:
-                verified[result_field] = result_value
+                _record_result(result_field, result_value)
 
     return verified
 
@@ -2287,6 +2330,374 @@ def check_part_model_compatibility(part_number: str, model_number: str) -> dict:
         f"(model_page_found={model_found}, part_in_catalog={bool(exact)})"
     )
     return {"status": "unknown", "reason": "no_data", **base}
+
+
+_STORE_SNAPSHOT_TTL = 1800.0
+_store_snapshot_cache: dict[str, tuple[float, dict]] = {}
+_store_snapshot_lock = threading.Lock()
+
+_PLATE_GUIDE_MATCHERS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Refrigerator", ("refrigerator", "fridge")),
+    ("Dishwasher", ("dishwasher", "dish washer")),
+    ("Washer", ("washer", "washing machine", "wash machine")),
+    ("Dryer", ("dryer", "clothes dryer")),
+    ("Oven", ("oven", "ovens", "oven & range", "oven and range", "range", "ovens & ranges")),
+    ("Cooktops", ("cooktop", "cooktops", "stove")),
+    ("Microwave", ("microwave", "microwave oven")),
+    ("Freezer", ("freezer", "deep freezer")),
+    ("Range Hood", ("range hood",)),
+    ("Trash Compactor", ("trash compactor", "compactor")),
+    ("Disposer", ("disposer", "garbage disposal", "disposal")),
+    ("Ice Machine", ("ice machine", "ice maker")),
+    ("Hot Water Dispenser", ("hot water dispenser",)),
+    ("Water Filter", ("water filter",)),
+    ("Water Heater", ("water heater",)),
+    ("Water Pump", ("water pump",)),
+    ("Central Air Conditioner", ("central air conditioner", "central ac")),
+    ("Portable Air Conditioner", ("portable air conditioner", "portable ac")),
+    ("Window Air Conditioner", ("window air conditioner", "window ac", "air conditioner")),
+    ("Dehumidifier", ("dehumidifier",)),
+    ("Humidifier", ("humidifier",)),
+    ("Furnace", ("furnace",)),
+    ("Compressor", ("compressor",)),
+    ("Vacuum Cleaner", ("vacuum cleaner", "vacuum")),
+    ("Lawn Mower", ("lawn mower", "mower")),
+    ("Lawn Tractor", ("lawn tractor", "tractor")),
+    ("Leaf Blower", ("leaf blower",)),
+    ("Snow Blower", ("snow blower",)),
+    ("Pressure Washer", ("pressure washer",)),
+    ("Chainsaw", ("chainsaw",)),
+    ("Hedge Trimmer", ("hedge trimmer",)),
+    ("Trimmer", ("trimmer", "string trimmer")),
+    ("Brush Cutter", ("brush cutter",)),
+    ("Generator", ("generator",)),
+    ("Engine", ("engine",)),
+    ("Sprayer", ("sprayer",)),
+    ("Aerator", ("aerator",)),
+    ("Auger", ("auger",)),
+)
+
+
+_PLATE_GUIDE_TITLE_PHRASES: dict[str, tuple[str, ...]] = {
+    "Washer": ("washing machine", "wash machine", "top load washer", "front load washer", "laundry washer"),
+    "Dryer": ("clothes dryer", "laundry dryer", "electric dryer", "gas dryer"),
+    "Oven": ("oven", "ovens", "oven & range", "oven and range", "gas range", "electric range", "wall oven"),
+    "Window Air Conditioner": ("window air conditioner", "window ac"),
+}
+
+
+def _match_plate_categories(
+    category_tags: list[str], title_texts: list[str]
+) -> list[str]:
+    """Return ONLY the MODEL_DATA plate-guide categories present in this store's catalog."""
+    tag_blob = " | ".join(
+        str(t or "").strip().lower() for t in category_tags if str(t or "").strip()
+    )
+    title_blob = " | ".join(
+        str(t or "").strip().lower() for t in title_texts if str(t or "").strip()
+    )
+    if not tag_blob and not title_blob:
+        return []
+    matched: list[str] = []
+    for cat_name, tag_aliases in _PLATE_GUIDE_MATCHERS:
+        in_tags = bool(tag_blob) and any(
+            re.search(rf"\b{re.escape(a)}\b", tag_blob) for a in tag_aliases
+        )
+        title_aliases = _PLATE_GUIDE_TITLE_PHRASES.get(cat_name, tag_aliases)
+        in_titles = bool(title_blob) and any(
+            re.search(rf"\b{re.escape(a)}\b", title_blob) for a in title_aliases
+        )
+        if in_tags or in_titles:
+            matched.append(cat_name)
+    return matched
+
+
+def get_store_catalog_snapshot() -> dict:
+    """Return a cached summary of real models, parts, categories, and compatible pairs
+    actually sold by the active Shopify store."""
+    if not Config.has_active_shop():
+        return {}
+    shop_key = Config.get_active_shop_key()
+    now = time.time()
+    with _store_snapshot_lock:
+        cached = _store_snapshot_cache.get(shop_key)
+        if cached and now - cached[0] < _STORE_SNAPSHOT_TTL:
+            return cached[1]
+
+    def _fetch_models():
+        return _query_products_shopify(
+            'product_type:"Model" status:active',
+            first=40,
+            gql=_MODEL_PAGE_QUERY,
+        )
+
+    def _fetch_parts():
+        return _query_variants_shopify(
+            _NO_COPY_SHOPIFY_FILTER,
+            first=40,
+            gql=_LIGHT_VARIANT_QUERY,
+        )
+
+    def _fetch_store_tags() -> list[str]:
+        try:
+            data = _admin_graphql(
+                "query { productTags(first: 250) { edges { node } } }",
+                {},
+            )
+            if data.get("errors"):
+                return []
+            edges = ((data.get("data") or {}).get("productTags") or {}).get("edges") or []
+            return [str(e.get("node") or "") for e in edges if (e or {}).get("node")]
+        except Exception:
+            return []
+
+    raw_models: list[dict] = []
+    raw_parts: list[dict] = []
+    store_tags: list[str] = []
+    try:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            fm = pool.submit(Config.wrap_context(_fetch_models))
+            fp = pool.submit(Config.wrap_context(_fetch_parts))
+            ft = pool.submit(Config.wrap_context(_fetch_store_tags))
+            raw_models = fm.result() or []
+            raw_parts = fp.result() or []
+            store_tags = ft.result() or []
+    except Exception as exc:
+        logger.warning(f"get_store_catalog_snapshot failed for {shop_key}: {exc}")
+
+    models: list[dict] = []
+    model_by_norm: dict[str, dict] = {}
+    appliances_seen: dict[str, str] = {}
+    vendor_counts: dict[str, int] = {}
+    plate_tag_corpus: list[str] = []
+    plate_title_corpus: list[str] = []
+
+    for tag in store_tags:
+        tl = tag.strip().lower()
+        if tl.startswith(("subcate:", "webcat:")) and ":" in tag:
+            val = tag.split(":", 1)[1].strip()
+            if val:
+                plate_tag_corpus.append(val)
+
+    for h in raw_models:
+        sku = str(h.get("sku") or "").strip()
+        if not sku:
+            continue
+        title = str(h.get("title") or "").strip()
+        vendor = str(h.get("vendor") or "").strip()
+        app = _subcate_from_hit(h).split("|")[0].strip()
+        if app and app.lower() not in ("part", "other"):
+            appliances_seen.setdefault(app.lower(), app)
+            plate_tag_corpus.append(app)
+        if title:
+            plate_title_corpus.append(title)
+        if vendor:
+            vendor_counts[vendor] = vendor_counts.get(vendor, 0) + 1
+        compat_skus = _parse_parts_from_meta(h.get("meta") or {})
+        entry = {
+            "sku": sku,
+            "title": title[:90],
+            "vendor": vendor,
+            "appliance": app,
+            "compat_skus": compat_skus[:12],
+        }
+        models.append(entry)
+        model_by_norm[_norm_sku(sku)] = entry
+
+    parts: list[dict] = []
+    part_by_norm: dict[str, dict] = {}
+    part_types_seen: dict[str, str] = {}
+
+    for p in raw_parts:
+        sku = str(p.get("sku") or "").strip()
+        ptype = str(p.get("product_type") or "").strip().lower()
+        if not sku or ptype == "model":
+            continue
+        title = str(p.get("title") or "").strip()
+        vendor = str(p.get("vendor") or "").strip()
+        wc = str(p.get("part_type") or "").strip()
+        if wc and wc.lower() not in ("part", "other", "nla"):
+            part_types_seen.setdefault(wc.lower(), wc)
+            plate_tag_corpus.append(wc)
+        if title:
+            plate_title_corpus.append(title)
+        if vendor:
+            vendor_counts[vendor] = vendor_counts.get(vendor, 0) + 1
+        compat_models = _parse_models_from_meta(p.get("meta") or {}, sku)
+        entry = {
+            "sku": sku,
+            "title": title[:90],
+            "vendor": vendor,
+            "part_type": wc,
+            "compat_models": compat_models[:8],
+        }
+        parts.append(entry)
+        part_by_norm[_norm_sku(sku)] = entry
+
+    compat_pairs: list[dict] = []
+    seen_pairs: set[tuple[str, str]] = set()
+    for p in parts:
+        p_norm = _norm_sku(p["sku"])
+        for m_sku in p.get("compat_models") or []:
+            m_norm = _norm_sku(m_sku)
+            if not m_norm or m_norm == p_norm or (p_norm, m_norm) in seen_pairs:
+                continue
+            seen_pairs.add((p_norm, m_norm))
+            m_info = model_by_norm.get(m_norm) or {}
+            compat_pairs.append(
+                {
+                    "part_sku": p["sku"],
+                    "part_title": p["title"],
+                    "part_type": p["part_type"],
+                    "model_sku": m_info.get("sku") or m_sku,
+                    "model_title": m_info.get("title") or "",
+                    "appliance": m_info.get("appliance") or "",
+                }
+            )
+            break
+
+    for m in models:
+        m_norm = _norm_sku(m["sku"])
+        for c_sku in m.get("compat_skus") or []:
+            c_norm = _norm_sku(c_sku)
+            if not c_norm or c_norm == m_norm or (c_norm, m_norm) in seen_pairs:
+                continue
+            seen_pairs.add((c_norm, m_norm))
+            p_info = part_by_norm.get(c_norm) or {}
+            compat_pairs.append(
+                {
+                    "part_sku": p_info.get("sku") or c_sku,
+                    "part_title": p_info.get("title") or "",
+                    "part_type": p_info.get("part_type") or "",
+                    "model_sku": m["sku"],
+                    "model_title": m["title"],
+                    "appliance": m["appliance"],
+                }
+            )
+            break
+
+    fixed_brand = Config.get_store_brand()
+    dominant_vendor = (
+        max(vendor_counts.items(), key=lambda kv: kv[1])[0]
+        if vendor_counts
+        else ""
+    )
+    plate_categories = _match_plate_categories(plate_tag_corpus, plate_title_corpus)
+    snapshot = {
+        "shop_key": shop_key,
+        "store_name": get_shop_display_name(),
+        "single_brand": fixed_brand,
+        "brand_label": fixed_brand.title() if fixed_brand else dominant_vendor,
+        "appliances": list(appliances_seen.values())[:10],
+        "part_types": list(part_types_seen.values())[:12],
+        "plate_categories": plate_categories,
+        "models": models,
+        "parts": parts,
+        "compat_pairs": compat_pairs[:12],
+    }
+    if models or parts:
+        with _store_snapshot_lock:
+            _store_snapshot_cache[shop_key] = (now, snapshot)
+    return snapshot
+
+
+_APPLIANCE_LOOKUP_ALIASES: dict[str, tuple[str, ...]] = {
+    "tv": ("tv", "television", "televisions"),
+    "television": ("tv", "television", "televisions"),
+    "refrigerator": ("refrigerator", "refrigerators", "fridge"),
+    "fridge": ("refrigerator", "refrigerators", "fridge"),
+    "washer": ("washer", "washing machine", "wash machine"),
+    "washing machine": ("washer", "washing machine", "wash machine"),
+    "dryer": ("dryer", "clothes dryer"),
+    "dishwasher": ("dishwasher", "dish washer"),
+    "microwave": ("microwave", "microwave oven"),
+    "oven": ("oven", "ovens", "oven & range", "gas range", "electric range", "wall oven"),
+    "range": ("oven", "oven & range", "gas range", "electric range"),
+    "laptop": ("laptop", "laptops", "notebook", "thinkpad", "ideapad", "chromebook"),
+    "desktop": ("desktop", "desktops", "thinkcentre", "all-in-one"),
+    "monitor": ("monitor", "monitors", "display"),
+    "tablet": ("tablet", "tablets"),
+    "audio": ("audio", "speaker", "headset", "headphone", "in-ear", "soundbar"),
+    "camera": ("camera", "camcorder"),
+    "dvd player": ("dvd", "dvd player", "dvd players", "cd", "cd changer", "cd player", "media player", "video"),
+    "gaming": ("gaming", "playstation", "console"),
+    "air conditioner": ("air conditioner", "aircon", "window ac", "portable ac", "central ac"),
+}
+
+_store_appliance_cache: dict[tuple[str, str], tuple[float, bool]] = {}
+_store_appliance_lock = threading.Lock()
+
+
+def store_sells_appliance(
+    appliance: str, *, hint_options: list[str] | None = None
+) -> bool:
+    """Return True if the active Shopify store sells parts/models for `appliance`."""
+    raw = str(appliance or "").split("|")[0].strip().lower()
+    if not raw or not Config.has_active_shop():
+        return True
+
+    shop_key = Config.get_active_shop_key()
+    aliases = _APPLIANCE_LOOKUP_ALIASES.get(raw, (raw,))
+
+    hint_blob = " | ".join(
+        str(x or "").strip().lower() for x in (hint_options or []) if x and str(x).lower() != "other"
+    )
+    if hint_blob and any(re.search(rf"\b{re.escape(a)}\b", hint_blob) for a in aliases):
+        return True
+
+    snap = get_store_catalog_snapshot()
+    cat_blob = " | ".join(
+        str(x or "").strip().lower()
+        for x in (
+            (snap.get("appliances") or [])
+            + (snap.get("part_types") or [])
+            + (snap.get("plate_categories") or [])
+        )
+        if x
+    )
+    if cat_blob and any(re.search(rf"\b{re.escape(a)}\b", cat_blob) for a in aliases):
+        return True
+
+    model_titles = " | ".join(
+        str(m.get("title") or "").lower() for m in (snap.get("models") or [])
+    )
+    if model_titles and any(
+        re.search(rf"\b{re.escape(a)}\b", model_titles) for a in aliases
+    ):
+        return True
+
+    with _store_appliance_lock:
+        cached = _store_appliance_cache.get((shop_key, raw))
+        if cached and time.time() - cached[0] < _STORE_SNAPSHOT_TTL:
+            return cached[1]
+
+    # Live check against this store's Shopify catalog (cached per store + category)
+    terms = [t for t in aliases if len(t) >= 2][:4]
+    q_or = " OR ".join(f'"{_clean_query_term(t)}"' for t in terms)
+    found = False
+    try:
+        if q_or:
+            hits = _query_products_shopify(
+                f"({q_or}) status:active", first=5, gql=_LIGHT_PRODUCT_QUERY
+            )
+            title_aliases = _PLATE_GUIDE_TITLE_PHRASES.get(raw.title(), aliases)
+            for h in hits or []:
+                h_sub = _subcate_from_hit(h).lower()
+                h_type = str(h.get("part_type") or "").lower()
+                h_title = str(h.get("title") or "").lower()
+                if any(re.search(rf"\b{re.escape(a)}\b", f"{h_sub} {h_type}") for a in aliases):
+                    found = True
+                    break
+                if any(re.search(rf"\b{re.escape(a)}\b", h_title) for a in title_aliases):
+                    found = True
+                    break
+    except Exception as exc:
+        logger.debug(f"store_sells_appliance lookup failed for {raw}: {exc}")
+        return True  # fail open on transient network errors
+
+    with _store_appliance_lock:
+        _store_appliance_cache[(shop_key, raw)] = (time.time(), found)
+    return found
 
 
 def inspect_shopify_catalog(

@@ -1742,6 +1742,10 @@ def build_final_recommendations(
             "availability": p.get("availability") or {},
             "vendor": p.get("vendor", ""),
             "matched_part_type": p.get("matched_part_type") or matched_pt,
+            "matched_part_types": list(
+                p.get("matched_part_types")
+                or ([matched_pt] if matched_pt else [])
+            ),
             "why_fits": why_fits,
             "cause_description": cause_desc,
             "how_to_fix": steps,

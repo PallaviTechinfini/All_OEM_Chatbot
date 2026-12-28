@@ -182,7 +182,7 @@ into "{awaiting_field}":
 {_generic_option}   - "fallback"        → greeting, off-topic, or cannot be classified above
 
 2. EXTRACT ENTITIES from the message (concise, lowercase, null if not mentioned):
-   - appliance  : type of appliance (e.g. "refrigerator", "washer", "dryer")
+   - appliance  : type of appliance or product (e.g. "refrigerator", "washer", "dryer", "laptop", "tv", "monitor", "desktop", "tablet", "camera")
    - brand      : appliance MANUFACTURER name only (e.g. "ge", "lg", "whirlpool") — null if not mentioned.
        * A model number or part number (an alphanumeric code such as "ADW1100N20BB",
          "SCA2000FBB02", "WD28X31819") is NEVER a brand. If the message is just such a
@@ -220,13 +220,16 @@ Intent rules:
 10. NEW SEARCH OVERRIDE: If the user message asks for a replacement part (e.g. "Do you have a replacement...", "I need a...", "Find me..."), names a new appliance, model, or part type, ALWAYS extract the new entities (appliance, brand, part_type) AND set intent to "product_search" (or "troubleshooting"). DO NOT classify a new search request as fallback or an answer to a previous pending question!
 11. COMPATIBILITY QUESTION: set "is_compatibility_question" to true if the user is asking whether a part/model/product WORKS WITH, FITS, or IS COMPATIBLE with something else (e.g. "is this compatible with my model", "does this part compatible with my model", "will this fit", "does this work with SC800P", "are these compatible"). Otherwise false. This is independent of intent — it can be true alongside "product_search". When they refer to the current/shown part with generic words like "this part", "it", or "these" without naming a specific part type (like filter/pump/belt), do NOT put "part" or "this part" in "part_type" — keep "part_type": [].
 12. EXPLANATION QUESTION: set "is_explanation_question" to true when the user is asking ABOUT what the assistant already said or showed (why a part was listed or added, which of the shown parts to buy, whether they are all needed or compatible, what model or source was used, how sure the assistant is) and is NOT asking to search for a new part. A part name inside such a question (for example "why did you add a main compressor?") is NOT a request for that part: return part_type [] for these messages. Otherwise false.
-13. MORE-OPTIONS FLAG: set "wants_more_options" to true only when the user asks to see more, other or additional options/parts than were already shown (any wording). Otherwise false.
+13. MORE-OPTIONS & OTHER-PARTS FLAGS:
+    - "wants_more_options": set true when the user asks to see more, additional, or other options/parts than already shown (e.g. "show more", "any other options"). Otherwise false.
+    - "wants_other_parts": set true when the user wants to move away from / replace the current part type and instead see OTHER or DIFFERENT parts available for their model or appliance (e.g. "show other parts", "rather than this show other parts", "what other parts do you have for this model?", "show anything else that fits", "not drive belt, show other parts"). Otherwise false.
+    - Whenever "wants_other_parts" is true, ALWAYS set "intent" to "product_search" (NEVER "fallback") and leave "part_type": [] unless the user explicitly named a specific replacement part to search instead.
 14. HOW-TO FLAG: set "is_howto_question" to true when the user asks for instructions, steps, a guide or an explanation of HOW to do a hands-on job on an appliance or part (install, replace, remove, change, clean, fit, reset), in any wording, for example "how do I replace a door gasket", "give me installation steps", "explain installation of a drain pump", "guide me to change the filter". It is still true when the message also contains a model number or the part is not named yet. It is false for: buying or finding a part, asking whether a part fits, diagnosing or testing why something does not work, finding the model number or label, and questions about the assistant's earlier answer. It is independent of intent: still fill appliance, brand and part_type, and set the intent exactly as the rules above say.
 {_generic_rules}{pending_block}
 User message: "{message}"
 
 Return ONLY valid JSON, no markdown:
-{{"intent": "...", "appliance": null, "brand": null, "part_type": [], "symptom": null, "is_compatibility_question": false, "wants_more_options": false, "is_explanation_question": false, "is_howto_question": false}}"""
+{{"intent": "...", "appliance": null, "brand": null, "part_type": [], "symptom": null, "is_compatibility_question": false, "wants_more_options": false, "wants_other_parts": false, "is_explanation_question": false, "is_howto_question": false}}"""
 
     try:
         res = openai_client.chat.completions.create(
@@ -250,6 +253,8 @@ Return ONLY valid JSON, no markdown:
         result["is_compatibility_question"] = bool(
             result.get("is_compatibility_question")
         )
+        result["wants_more_options"] = bool(result.get("wants_more_options"))
+        result["wants_other_parts"] = bool(result.get("wants_other_parts"))
         result["is_explanation_question"] = bool(result.get("is_explanation_question"))
         result["is_howto_question"] = bool(result.get("is_howto_question"))
 
@@ -266,6 +271,8 @@ Return ONLY valid JSON, no markdown:
                 f"Combined AI returned unexpected intent '{result.get('intent')}', defaulting to fallback"
             )
             result["intent"] = "fallback"
+        if result["wants_other_parts"] and result.get("intent") == "fallback":
+            result["intent"] = "product_search"
 
         logger.info(f"Combined intent+entities: {result}")
         return result
@@ -297,6 +304,8 @@ Return ONLY valid JSON, no markdown:
             "part_type": [],
             "symptom": None,
             "is_compatibility_question": False,
+            "wants_more_options": False,
+            "wants_other_parts": False,
         }
 
 
@@ -959,6 +968,409 @@ Return ONLY JSON, no markdown:
     }
 
 
+def disambiguate_model_or_part(
+    code: str,
+    user_message: str,
+    memory: dict | None = None,
+    *,
+    model_title: str = "",
+    part_title: str = "",
+    awaiting_clarification: bool = False,
+    session_id: str | None = None,
+    model: str = "gpt-4o-mini",
+) -> dict:
+    """When one SKU exists in catalog as BOTH a Model and a Part, decide from the user query
+    whether they mean 'model', 'part', or if we should ask them in a friendly way."""
+    ents = (memory or {}).get("entities") or {}
+    if awaiting_clarification:
+        prompt = f"""The catalog has the code "{code}" listed as BOTH:
+- A Model: "{model_title or code}" (for finding replacement parts that fit this model)
+- A Part/Product: "{part_title or code}" (the item/part itself for purchase)
+
+We just asked the customer whether they are looking for part "{code}" to buy or if "{code}" is their model number.
+Customer reply: "{user_message}"
+
+Decide "decision":
+- "part": customer indicates it is the part/product they want to buy, view, or check ("part", "buy", "order", "the part itself", etc.).
+- "model": customer indicates "{code}" is their model number / they want parts for model "{code}" ("model", "my model", "parts for it", etc.).
+- "unrelated": customer moved on to an unrelated question or didn't answer this choice at all.
+
+Return ONLY JSON:
+{{"decision": "part"}}"""
+    else:
+        prompt = f"""The code "{code}" exists in our catalog as BOTH:
+- A Model: "{model_title or code}" (owner has this unit and wants compatible replacement parts for it)
+- A Part/Product: "{part_title or code}" (customer wants to look up / buy this specific part/SKU itself)
+
+Conversation context: {json.dumps({k: ents.get(k) for k in ("brand", "appliance", "model_number", "part_number")})}
+Customer message: "{user_message}"
+
+Decide "decision":
+- "model": user clearly treats "{code}" as their MODEL number (e.g. "I have this model {code}", "model {code}", "parts for {code}", "need a cable for {code}", "my unit is {code}").
+- "part": user clearly treats "{code}" as a PART / item to look up or buy (e.g. "want this part {code}", "give result for this part {code}", "part {code}", "I want to buy {code}", "buy {code}", "price of {code}", "looking for part {code}").
+- "ask": user sent just the bare code ("{code}") or neutral phrasing ("check {code}", "find {code}", "{code} please") where either meaning is plausible.
+
+When "decision" is "ask":
+- Write a warm, concise, friendly 1-sentence "question" (no emoji, **bold** around {code}) asking whether they want to buy/view part **{code}** or if **{code}** is their model number so you can find parts for it.
+- Provide two short clear button labels: "part_option" (e.g. "Buy part {code}") and "model_option" (e.g. "It's my model ({code})").
+
+Return ONLY JSON:
+{{"decision": "ask", "question": "", "part_option": "Buy part {code}", "model_option": "{code} is my model"}}"""
+
+    result = _call_openai(
+        prompt,
+        model=model,
+        temperature=0.2 if not awaiting_clarification else 0.0,
+        session_id=session_id,
+        call_type="disambiguate_model_or_part",
+    )
+    valid = ("part", "model", "unrelated") if awaiting_clarification else ("part", "model", "ask")
+    decision = str((result or {}).get("decision") or valid[-1]).strip().lower()
+    if decision not in valid:
+        decision = valid[-1]
+    return {
+        "decision": decision,
+        "question": str((result or {}).get("question") or "").strip()
+        or f"**{code}** matches both a model and a part in our catalog — are you looking to buy **{code}** as a part, or is **{code}** your model number?",
+        "part_option": str((result or {}).get("part_option") or "").strip() or f"Buy part {code}",
+        "model_option": str((result or {}).get("model_option") or "").strip() or f"{code} is my model",
+    }
+
+
+def generate_store_starter_queries(
+    snapshot: dict | None,
+    *,
+    avoid_queries: list[str] | None = None,
+    session_id: str | None = None,
+    model: str = "gpt-4o-mini",
+) -> dict:
+    """Generate 3 unique, simple, store-specific welcome queries (troubleshooting,
+    compatibility check, product search) plus real model/part examples strictly
+    grounded in what this store's Shopify catalog actually sells."""
+    import random
+
+    snap = snapshot or {}
+    models = list(snap.get("models") or [])
+    parts = list(snap.get("parts") or [])
+    compat_pairs = list(snap.get("compat_pairs") or [])
+    appliances = list(snap.get("appliances") or [])
+    part_types = list(snap.get("part_types") or [])
+    single_brand = str(snap.get("single_brand") or "").strip()
+    brand_label = str(snap.get("brand_label") or single_brand.title() or "").strip()
+    store_name = str(snap.get("store_name") or "").strip()
+
+    if not models and not parts:
+        return {
+            "queries": [
+                "Dishwasher is grinding",
+                "Refrigerator is not cooling",
+                "Parts for LG LFX25961SB",
+            ],
+            "sample_model": "LFX25961SB",
+            "sample_part": "EBR60070706",
+            "brand": brand_label,
+        }
+
+    picked_models = random.sample(models, min(len(models), 6)) if models else []
+    picked_parts = random.sample(parts, min(len(parts), 6)) if parts else []
+    picked_pairs = random.sample(compat_pairs, min(len(compat_pairs), 4)) if compat_pairs else []
+
+    sample_model = (picked_models[0]["sku"] if picked_models else "") or (
+        picked_pairs[0]["model_sku"] if picked_pairs else "MODEL123"
+    )
+    sample_part = (picked_parts[0]["sku"] if picked_parts else "") or (
+        picked_pairs[0]["part_sku"] if picked_pairs else "PART123"
+    )
+
+    # Catalog-grounded fallback if the OpenAI call fails
+    b_prefix = f"{brand_label} " if brand_label else ""
+    cat_hint = (
+        appliances[0]
+        if appliances
+        else ("laptop" if "lenovo" in (single_brand or store_name).lower() else "device")
+    )
+    fallback_troubleshoot = f"{b_prefix}{cat_hint.lower()} not working".strip()
+    if picked_pairs:
+        pr = picked_pairs[0]
+        fallback_compat = f"Does {pr['part_sku']} fit {pr['model_sku']}?"
+    else:
+        fallback_compat = f"Does {sample_part} fit {sample_model}?"
+    fallback_search = f"Parts for {b_prefix}{sample_model}".strip()
+    fallback_queries = [fallback_troubleshoot, fallback_compat, fallback_search]
+
+    facts = {
+        "store_name": store_name,
+        "single_brand": single_brand or None,
+        "brand_label": brand_label or None,
+        "product_categories_sold": appliances,
+        "part_categories_sold": part_types,
+        "sample_models": [
+            {"sku": m["sku"], "title": m["title"], "category": m["appliance"]}
+            for m in picked_models
+        ],
+        "sample_parts": [
+            {"sku": p["sku"], "title": p["title"], "type": p["part_type"]}
+            for p in picked_parts
+        ],
+        "verified_compatible_pairs": picked_pairs,
+        "avoid_repeating": list(avoid_queries or [])[-12:],
+    }
+
+    prompt = f"""Generate 3 short, unique, customer-friendly starter search queries for an ecommerce parts chatbot's "TRY ASKING" chips.
+
+STORE CATALOG FACTS (use ONLY items, categories, brands, and SKUs consistent with what this store sells):
+{json.dumps(facts, ensure_ascii=False)}
+
+REQUIREMENTS:
+1. STRICT STORE SCOPE:
+   - Everything MUST match what this specific store sells (check store_name, single_brand, product_categories_sold, sample_models, sample_parts).
+   - If this store sells Sony or Lenovo electronics/computers/AV gear, NEVER suggest kitchen/laundry appliances (never dishwasher, refrigerator, washer, dryer, oven, microwave).
+   - If single_brand is set (e.g. "sony" or "lenovo"), NEVER name another brand (no LG, Samsung, Whirlpool, GE).
+2. GENERATE EXACTLY 3 UNIQUE, SIMPLE QUERIES (4 to 8 words each, plain everyday wording):
+   - Query 1 (Troubleshooting): a realistic everyday symptom for a device/category this store actually sells (e.g. if laptops/PCs: "ThinkPad won't power on" or "Laptop fan is making loud noise"; if Sony TV/audio/players: "Sony TV has no picture" or "CD player disc won't spin").
+   - Query 2 (Compatibility check): a simple fit check using an exact part_sku and exact model_sku from verified_compatible_pairs (or sample_parts + sample_models if pairs is empty), varying phrasing like "Does <part_sku> fit <model_sku>?", "Will <part_sku> work with <model_sku>?", "Is <part_sku> compatible with <model_sku>?".
+   - Query 3 (Product search): a simple part search for an exact model_sku (or part/category + model_sku) from sample_models/sample_parts, e.g. "Parts for <model_sku>", "<part_type> for <model_sku>", "Find replacement parts for <model_sku>".
+3. UNIQUENESS: Do NOT repeat or closely paraphrase any query in avoid_repeating. Vary the picked SKUs, categories, and wording each time.
+4. Also choose "sample_model" (an exact sku from sample_models) and "sample_part" (an exact sku from sample_parts, different from sample_model if possible).
+
+Return ONLY valid JSON:
+{{"queries": ["...", "...", "..."], "sample_model": "", "sample_part": ""}}"""
+
+    try:
+        res = _call_openai(
+            prompt,
+            model=model,
+            temperature=0.85,
+            session_id=session_id,
+            call_type="welcome_starters",
+        )
+        raw_q = [str(x).strip() for x in ((res or {}).get("queries") or []) if str(x).strip()]
+        # Deduplicate while preserving order
+        queries: list[str] = []
+        seen_q: set[str] = set()
+        for q in raw_q:
+            if q.lower() not in seen_q:
+                seen_q.add(q.lower())
+                queries.append(q)
+            if len(queries) == 3:
+                break
+        if len(queries) < 3:
+            for fq in fallback_queries:
+                if fq.lower() not in seen_q:
+                    queries.append(fq)
+                    seen_q.add(fq.lower())
+                if len(queries) == 3:
+                    break
+        valid_models = {m["sku"] for m in models}
+        valid_parts = {p["sku"] for p in parts}
+        sm = str((res or {}).get("sample_model") or "").strip()
+        sp = str((res or {}).get("sample_part") or "").strip()
+        if sm not in valid_models:
+            sm = sample_model
+        if sp not in valid_parts:
+            sp = sample_part
+        return {
+            "queries": queries[:3],
+            "sample_model": sm or sample_model,
+            "sample_part": sp or sample_part,
+            "brand": brand_label,
+        }
+    except Exception as exc:
+        logger.warning(f"generate_store_starter_queries failed: {exc}")
+        return {
+            "queries": fallback_queries,
+            "sample_model": sample_model,
+            "sample_part": sample_part,
+            "brand": brand_label,
+        }
+
+
+def out_of_scope_store_reply(
+    user_message: str,
+    *,
+    store_name: str,
+    store_brand: str,
+    requested_brand: str = "",
+    requested_appliance: str = "",
+    snapshot: dict | None = None,
+    session_id: str | None = None,
+    model: str = "gpt-4o-mini",
+) -> dict:
+    """Friendly store-specific reply when user asks for an unsupported brand or product type,
+    highlighting 2-3 dynamic parts/categories actually sold by this store."""
+    import random
+
+    snap = snapshot or {}
+    raw_part_types = [
+        str(x).strip()
+        for x in (snap.get("part_types") or [])
+        if str(x).strip() and str(x).strip().lower() not in ("part", "parts", "other", "nla")
+    ]
+    raw_parts = [
+        str(p.get("title") or "").strip()
+        for p in (snap.get("parts") or [])
+        if str(p.get("title") or "").strip()
+    ]
+    raw_apps = [
+        str(x).strip()
+        for x in (snap.get("appliances") or [])
+        if str(x).strip() and str(x).strip().lower() not in ("part", "other")
+    ]
+    raw_models = [
+        {"sku": m["sku"], "title": m["title"]}
+        for m in (snap.get("models") or [])
+        if m.get("sku")
+    ]
+
+    picked_types = random.sample(raw_part_types, min(len(raw_part_types), 4)) if raw_part_types else []
+    picked_parts = random.sample(raw_parts, min(len(raw_parts), 4)) if raw_parts else []
+    picked_apps = random.sample(raw_apps, min(len(raw_apps), 3)) if raw_apps else []
+    picked_models = random.sample(raw_models, min(len(raw_models), 2)) if raw_models else []
+
+    brand_display = store_brand.title() if store_brand else (store_name or "our store")
+    store_label = store_name or brand_display
+    dynamic_parts = picked_types or picked_parts[:3]
+
+    facts = {
+        "store_name": store_label,
+        "store_brand": store_brand.title() if store_brand else "",
+        "requested_brand": requested_brand.title() if requested_brand else "",
+        "requested_appliance": requested_appliance,
+        "customer_message": user_message,
+        "dynamic_store_part_types": picked_types,
+        "dynamic_store_sample_parts": picked_parts[:3],
+        "dynamic_store_categories": picked_apps,
+        "sample_models": picked_models,
+    }
+
+    prompt = f"""You are a friendly, helpful shopping assistant for "{store_label}".
+The customer asked for something this store does not carry (either another brand or a product/appliance type not sold here).
+
+STORE CATALOG FACTS (use ONLY items actually sold by this store):
+{json.dumps(facts, ensure_ascii=False)}
+
+TASK:
+1. Write a warm, polite, conversational "message" (2 to 3 short sentences, no emoji, **bold** around store/brand/part names):
+   - Clearly let them know that {f"we don't carry **{requested_brand.title()}** products here at **{store_label}** (we focus on **{brand_display}** items)" if requested_brand else f"**{requested_appliance}** isn't available at **{store_label}**"}.
+   - Friendly redirect to boost store engagement: invite them to check parts we DO sell right here, naming **2 or 3 specific part categories/items** dynamically from `dynamic_store_part_types`, `dynamic_store_sample_parts`, or `dynamic_store_categories` (if none are populated, invite them to share their `{brand_display}` model number or part name).
+2. Provide 2 to 3 short clickable quick-action "options" (clean search prompts/part names strictly grounded in `dynamic_store_part_types` / `dynamic_store_categories` / `sample_models`, e.g., `"Parts for <sample_model_sku>"` or a real part type name) so the user can explore right away.
+
+Return ONLY valid JSON:
+{{"message": "", "question": "", "options": []}}"""
+
+    parts_txt = ", ".join(dynamic_parts[:3]) if dynamic_parts else f"{brand_display} replacement parts"
+    if requested_brand and requested_appliance:
+        fallback_msg = (
+            f"We specialize in **{brand_display}** parts here at **{store_label}**, "
+            f"so **{requested_brand.title()} {requested_appliance}** isn't available in our catalog. "
+            f"Feel free to check our other parts like **{parts_txt}**, or share a **{brand_display}** model number!"
+        )
+    elif requested_brand:
+        fallback_msg = (
+            f"We only carry **{brand_display}** items here at **{store_label}**, "
+            f"so we don't have **{requested_brand.title()}** parts. "
+            f"You can check our in-store options like **{parts_txt}**, or send a **{brand_display}** model number!"
+        )
+    else:
+        fallback_msg = (
+            f"**{requested_appliance.title()}** isn't available at **{store_label}**. "
+            f"You can check other parts we carry like **{parts_txt}**, or share a model number from our store!"
+        )
+
+    fallback_opts: list[str] = []
+    if picked_models:
+        fallback_opts.append(f"Parts for {picked_models[0]['sku']}")
+    for pt in picked_types[:2]:
+        if pt not in fallback_opts:
+            fallback_opts.append(pt)
+    if not fallback_opts and picked_apps:
+        fallback_opts.extend(picked_apps[:2])
+
+    try:
+        res = _call_openai(
+            prompt,
+            model=model,
+            temperature=0.65,
+            session_id=session_id,
+            call_type="out_of_scope_store_reply",
+        )
+        msg = str((res or {}).get("message") or "").strip() or fallback_msg
+        q = str((res or {}).get("question") or "").strip() or "Explore what's available in our store:"
+        opts = [
+            str(o).strip()
+            for o in ((res or {}).get("options") or [])
+            if str(o).strip()
+        ][:3]
+        if not opts:
+            opts = fallback_opts[:3]
+        return {"message": msg, "question": q, "options": opts}
+    except Exception as exc:
+        logger.warning(f"out_of_scope_store_reply failed: {exc}")
+        return {
+            "message": fallback_msg,
+            "question": "Explore what's available in our store:",
+            "options": fallback_opts[:3],
+        }
+
+
+def unverified_model_reply(
+    code: str,
+    *,
+    store_name: str,
+    store_brand: str = "",
+    appliance: str = "",
+    symptom: str = "",
+    user_message: str = "",
+    session_id: str | None = None,
+    model: str = "gpt-4o-mini",
+) -> dict:
+    """Write a warm, friendly AI reply when a user enters a model number that
+    does not exist in the active store's catalog (possible typo / wrong store)."""
+    store_label = store_name or (store_brand.title() if store_brand else "our store")
+    facts = {
+        "entered_model": code,
+        "store_name": store_label,
+        "store_brand": store_brand.title() if store_brand else "",
+        "appliance": appliance,
+        "symptom": symptom,
+        "customer_message": user_message,
+    }
+    prompt = f"""You are a friendly, helpful parts assistant for "{store_label}".
+The customer typed the model number "{code}", and we checked our live catalog and could NOT find it in "{store_label}".
+
+FACTS:
+{json.dumps(facts, ensure_ascii=False)}
+
+TASK:
+Write a warm, natural, polite 2-sentence "message" (and a short "question") that:
+- Clearly lets them know **{code}** wasn't found in **{store_label}**'s catalog — it may have a small typo / been entered wrong, or may not be a model we carry here.
+- Kindly invites them to double-check the model number and re-enter it, tap **Scan** to photograph the label, or continue without a model number.
+- Bold **{code}** and **{store_label}** using **double asterisks**.
+- Keep a warm, encouraging tone. No emoji, no bullet lists, no technical jargon.
+
+Return ONLY valid JSON:
+{{"message": "", "question": "How would you like to proceed?"}}"""
+
+    fallback_msg = (
+        f"I couldn't find model **{code}** in **{store_label}**'s catalog — it may have been entered with a typo or isn't listed in our store. "
+        "Please double-check the label and type it again, tap **Scan**, or continue without a model number."
+    )
+    try:
+        res = _call_openai(
+            prompt,
+            model=model,
+            temperature=0.6,
+            session_id=session_id,
+            call_type="unverified_model_reply",
+        )
+        msg = str((res or {}).get("message") or "").strip() or fallback_msg
+        q = str((res or {}).get("question") or "").strip() or "How would you like to proceed?"
+        return {"message": msg, "question": q}
+    except Exception as exc:
+        logger.warning(f"unverified_model_reply failed: {exc}")
+        return {"message": fallback_msg, "question": "How would you like to proceed?"}
+
+
 def compatibility_reply(
     user_message: str,
     outcome: str,
@@ -1010,17 +1422,73 @@ def compose_search_reply(
     part = facts.get("part_wanted") or "this part"
     mdl = facts.get("model_number") or ""
     outcome = str(facts.get("outcome") or "").strip()
+    found_parts = facts.get("parts_found_in_catalog") or []
+    ai_only_parts = facts.get("parts_ai_suggested_only") or []
+    missing_parts = facts.get("parts_not_found") or []
 
     if outcome == "products_found":
         outcome_rules = (
             f"- products_found: Say clearly that the matching {part} "
             + (f"for model {mdl} " if mdl else "")
-            + "are shown below. NEVER say the part is missing, unavailable, or not sold separately."
+            + "are shown below (grounded in shown_parts). NEVER say those found parts are missing, unavailable, or not sold separately."
+        )
+    elif outcome == "partial_products_found":
+        found_txt = ", ".join(found_parts) or "the matching parts"
+        missing_txt = ", ".join(missing_parts)
+        ai_txt = ", ".join(ai_only_parts)
+        outcome_rules = (
+            "- partial_products_found: Inspect parts_found_in_catalog, parts_ai_suggested_only, parts_not_found, and shown_parts carefully.\n"
+            f"  * Clearly state that matching {found_txt} "
+            + (f"for model {mdl} " if mdl else "")
+            + "are shown below.\n"
+            + (
+                f"  * Also mention that possible unconfirmed matches are shown below for: {ai_txt}.\n"
+                if ai_txt
+                else ""
+            )
+            + (
+                f"  * Clearly tell the customer we found NO matching results for: {missing_txt}"
+                + (f" on model {mdl}." if mdl else ".")
+                + " NEVER claim the missing part(s) are shown below."
+                if missing_txt
+                else ""
+            )
+        )
+    elif outcome == "partial_web_leads":
+        ai_txt = ", ".join(ai_only_parts) or part
+        missing_txt = ", ".join(missing_parts)
+        outcome_rules = (
+            "- partial_web_leads: Inspect parts_ai_suggested_only, parts_not_found, and shown_parts.\n"
+            f"  * Say we have no exact catalog match, but possible matches for {ai_txt} are shown below to check against their model before ordering.\n"
+            + (
+                f"  * Clearly tell the customer we found NO results for: {missing_txt}"
+                + (f" on model {mdl}." if mdl else ".")
+                if missing_txt
+                else ""
+            )
         )
     elif outcome == "web_leads_only":
         outcome_rules = (
             "- web_leads_only: Say we have no exact match in our catalog, "
             "but possible matches are below to check against their model before ordering."
+        )
+    elif outcome == "other_model_parts_found":
+        excl = ", ".join(facts.get("excluded_parts") or [])
+        avail_types = ", ".join(facts.get("available_part_types") or [])
+        outcome_rules = (
+            f"- other_model_parts_found: Tell the customer clearly that here are the other compatible parts "
+            + (f"in our catalog for model {mdl} " if mdl else "in our catalog ")
+            + (f"(such as {avail_types}) " if avail_types else "")
+            + (f"instead of {excl}, " if excl else "")
+            + "shown below. Ground everything strictly in shown_parts."
+        )
+    elif outcome == "no_other_model_parts":
+        excl = ", ".join(facts.get("excluded_parts") or [])
+        outcome_rules = (
+            f"- no_other_model_parts: Tell the customer clearly that there are no other compatible parts "
+            + (f"besides {excl} " if excl else "")
+            + (f"in our catalog for model {mdl}." if mdl else "in our catalog.")
+            + " Do not suggest nonexistent parts or ask for the model number."
         )
     else:
         outcome_rules = f"""- nothing_found:
@@ -1033,22 +1501,24 @@ def compose_search_reply(
   * model_found_in_catalog is false and model_number was given: say we could not find that model; suggest checking the tag or tapping Scan.
   * part_number was given and not found: say we could not find that part number; suggest checking it or sharing the model number."""
 
+    word_limit = 35 if (outcome in ("partial_products_found", "partial_web_leads") or facts.get("support_contact")) else 25
     prompt = f"""You write a short chat reply for a friendly appliance-parts assistant, right after a parts search.
 
 FACTS (use only these; never invent parts, part numbers, prices, stock or compatibility):
 {json.dumps(facts, ensure_ascii=False)}
 
-GOAL: the customer instantly understands the result and knows what to do next. Keep it SHORT.
+GOAL: the customer instantly understands which requested part(s) were found vs not found and knows what to do next. Keep it SHORT.
 
 STYLE
-- Maximum 25 words (35 if support_contact is given). One or two short sentences. Everyday words, no jargon, no emoji, no lists.
+- Maximum {word_limit} words. One or two short sentences. Everyday words, no jargon, no emoji, no lists.
 - No filler such as "Unfortunately", "I understand", "Thank you", "I re-checked", "it seems".
 - Do not guess WHY something is missing. Never say it may be part of an assembly.
 - Only <b></b> is allowed, around the part and the model.
 - Never copy previous_reply. If the result is the same, say it in fewer, different words.
 
-NEXT STEP (end with one, written as an offer, not a question)
-- If other_parts_for_model is not empty: end with a short line telling them they can check other parts for this model (example: "You can check other parts for this model."). NEVER name or suggest any specific part; do not list parts from other_parts_for_model.
+NEXT STEP (end with one only when appropriate, written as an offer, not a question)
+- If other_parts_for_model is not empty AND (parts_not_found is not empty OR outcome is in ["nothing_found", "partial_products_found", "partial_web_leads", "web_leads_only"]): end with a short line telling them they can check other parts for this model (example: "You can check other parts for this model."). NEVER name or suggest any specific part; do not list parts from other_parts_for_model.
+- If other_parts_for_model is empty: NEVER say they can check other parts for this model.
 - Never ask for the model number, part type, appliance or brand. Never ask for a part number unless part_number was given and not found.
 
 OUTCOME RULE

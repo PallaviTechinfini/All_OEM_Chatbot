@@ -184,6 +184,8 @@ class Config:
             "support_email": (os.getenv("SPARK_SUPPORT_EMAIL") or "").strip(),
             "support_phone": (os.getenv("SPARK_SUPPORT_PHONE") or "").strip(),
             "support_url": (os.getenv("SPARK_SUPPORT_URL") or "").strip(),
+            "order_url": (os.getenv("SPARK_ORDER_URL") or "").strip(),
+            "default_brand": (os.getenv("SPARK_DEFAULT_BRAND") or "").strip().lower(),
             "theme": {
                 "primary": DEFAULT_PRIMARY_COLOR,
                 "accent": DEFAULT_ACCENT_COLOR,
@@ -211,6 +213,8 @@ class Config:
             "support_email": (os.getenv("MINAL_SUPPORT_EMAIL") or "").strip(),
             "support_phone": (os.getenv("MINAL_SUPPORT_PHONE") or "").strip(),
             "support_url": (os.getenv("MINAL_SUPPORT_URL") or "").strip(),
+            "order_url": (os.getenv("MINAL_ORDER_URL") or "").strip(),
+            "default_brand": (os.getenv("MINAL_DEFAULT_BRAND") or "").strip().lower(),
             "theme": {
                 "primary": MINAL_PRIMARY_COLOR,
                 "accent": MINAL_ACCENT_COLOR,
@@ -244,6 +248,8 @@ class Config:
             "support_email": (os.getenv("SONY_SUPPORT_EMAIL") or "").strip(),
             "support_phone": (os.getenv("SONY_SUPPORT_PHONE") or "").strip(),
             "support_url": (os.getenv("SONY_SUPPORT_URL") or "").strip(),
+            "order_url": (os.getenv("SONY_ORDER_URL") or "/pages/order-status").strip(),
+            "default_brand": (os.getenv("SONY_DEFAULT_BRAND") or "sony").strip().lower(),
             "theme": {
                 "primary": _normalize_hex(
                     os.getenv("SONY_PRIMARY_COLOR"), DEFAULT_PRIMARY_COLOR
@@ -283,6 +289,8 @@ class Config:
             "support_email": (os.getenv("LENOVO_SUPPORT_EMAIL") or "").strip(),
             "support_phone": (os.getenv("LENOVO_SUPPORT_PHONE") or "").strip(),
             "support_url": (os.getenv("LENOVO_SUPPORT_URL") or "").strip(),
+            "order_url": (os.getenv("LENOVO_ORDER_URL") or "/pages/track-order").strip(),
+            "default_brand": (os.getenv("LENOVO_DEFAULT_BRAND") or "lenovo").strip().lower(),
             "theme": {
                 "primary": _normalize_hex(
                     os.getenv("LENOVO_PRIMARY_COLOR"), DEFAULT_PRIMARY_COLOR
@@ -370,6 +378,13 @@ class Config:
         return _active_shopify_store_var.get() or ""
 
     @classmethod
+    def get_store_brand(cls, shop_hint: str | None = None) -> str:
+        """Return fixed default brand for single-brand stores (e.g. 'sony', 'lenovo'), else ''."""
+        key = cls.resolve_shop_key(shop_hint) if shop_hint else cls.get_active_shop_key()
+        cfg = cls.SHOPIFY_STORES.get(key) if key else None
+        return str((cfg or {}).get("default_brand") or "").strip().lower()
+
+    @classmethod
     def _has_admin_creds(cls, cfg: dict | None) -> bool:
         if not cfg or not cfg.get("store"):
             return False
@@ -401,9 +416,16 @@ class Config:
         key = cls.resolve_shop_key(shop_hint) if shop_hint else cls.get_active_shop_key()
         cfg = cls.SHOPIFY_STORES.get(key) if key else None
         if not cfg:
-            return {"phone": "", "email": "", "url": "", "text": "our store support page"}
+            return {"phone": "", "email": "", "url": "", "order_url": "", "text": "our store support page"}
         pub = (cfg.get("public_url") or "").rstrip("/")
         url = (cfg.get("support_url") or (f"{pub}/pages/contact" if pub else "")).strip()
+        raw_order = (cfg.get("order_url") or "").strip()
+        if raw_order.lower().startswith(("http://", "https://")):
+            order_url = raw_order
+        elif raw_order.startswith("/") and pub:
+            order_url = f"{pub}{raw_order}"
+        else:
+            order_url = f"{pub}/pages/track-order" if pub else ""
         phone = (cfg.get("support_phone") or "").strip()
         email = (cfg.get("support_email") or "").strip()
         parts = []
@@ -417,6 +439,7 @@ class Config:
             "phone": phone,
             "email": email,
             "url": url,
+            "order_url": order_url,
             "text": ", ".join(parts) if parts else "our store support team",
         }
 

@@ -68,6 +68,8 @@ from shopify_service import (
     get_model_page_info,
     get_part_page_info,
     get_shop_display_name,
+    get_store_catalog_snapshot,
+    store_sells_appliance,
     is_code_verified_in_catalog,
     _norm_sku,
     check_part_model_compatibility,
@@ -112,7 +114,11 @@ from ai_services import (
     compose_search_reply,
     compatibility_reply,
     suggest_other_parts,
+    generate_store_starter_queries,
+    out_of_scope_store_reply,
+    unverified_model_reply,
     match_part_request,
+    disambiguate_model_or_part,
     context_switch_reply,
     identifier_switch_reply,
     resolve_part_choice,
@@ -125,6 +131,7 @@ from product_search import (
     execute_product_search,
     build_final_recommendations,
     clean_part_type_display,
+    _expand_part_types,
 )
 from generic_product import handle_generic_product, suggest_parts_without_model
 
@@ -187,7 +194,7 @@ app.config.update(
 
 db.init_db()  # create tables on startup if they don't exist
 _CORS_ORIGINS = [
-    "https://db43-150-129-146-122.ngrok-free.app",
+    "https://a048-150-129-146-122.ngrok-free.app",
     "http://127.0.0.1:5000",
     "http://localhost:5000",
     "http://127.0.0.1:4040",
@@ -329,6 +336,15 @@ def _resolve_request_shop_hint() -> str | None:
     return None
 
 
+_PAGE_ENTRY_ENDPOINTS = {
+    "partfinder_page",
+    "home",
+    "compatibility_page",
+    "home_with_url_context",
+    "label_scanner_page",
+}
+
+
 @app.before_request
 def setup_session() -> None:
     now = datetime.now(timezone.utc)
@@ -396,7 +412,14 @@ def setup_session() -> None:
         session["memory"] = copy.deepcopy(DEFAULT_MEMORY)
 
     shop_hint = _resolve_request_shop_hint()
-    active_shop = Config.set_active_shop(shop_hint or session.get("shop_key"))
+    # Page loads must require an explicit shop hint (?shop=... or Shopify origin/referer);
+    # never revive a previous tab's shop cookie when opening bare '/'.
+    effective_hint = (
+        shop_hint
+        if request.endpoint in _PAGE_ENTRY_ENDPOINTS
+        else (shop_hint or session.get("shop_key"))
+    )
+    active_shop = Config.set_active_shop(effective_hint)
     if session.get("shop_key") and session.get("shop_key") != active_shop:
         session.pop("cart_id", None)
     if active_shop:
@@ -514,6 +537,58 @@ def apply_page_context(memory: dict, ctx: dict) -> dict:
 HIDE_PRICING_BRANDS = {"brandsmarttech"}
 
 
+_WELCOME_STARTERS_CACHE: dict[str, dict] = {}
+
+
+def _store_domain_cache_key() -> str:
+    """Return a unique cache key combining active shop key and resolved Shopify domain."""
+    if not Config.has_active_shop():
+        return ""
+    cfg = Config.get_shopify_config()
+    return f"{cfg.get('key', '')}|{cfg.get('store', '')}".lower()
+
+
+def _build_welcome_starters(
+    avoid_queries: list[str] | None = None,
+    *,
+    force_refresh: bool = False,
+) -> dict:
+    """Build or reuse store-specific AI starter queries keyed by (shop_key, shop_domain)."""
+    domain_key = _store_domain_cache_key()
+    if not domain_key:
+        return {}
+    if not force_refresh and domain_key in _WELCOME_STARTERS_CACHE:
+        return _WELCOME_STARTERS_CACHE[domain_key]
+
+    try:
+        snapshot = get_store_catalog_snapshot() if Config.has_active_shop() else {}
+    except Exception as exc:
+        logger.warning(f"_build_welcome_starters snapshot failed: {exc}")
+        snapshot = {}
+
+    if avoid_queries is None:
+        avoid_queries = list(session.get("last_welcome_queries") or [])
+
+    data = generate_store_starter_queries(
+        snapshot,
+        avoid_queries=avoid_queries,
+        session_id=session.get("session_id"),
+    )
+    if snapshot and "plate_categories" in snapshot:
+        data["plate_categories"] = snapshot.get("plate_categories")
+    else:
+        data["plate_categories"] = [] if Config.has_active_shop() else None
+    data["domain_key"] = domain_key
+    _WELCOME_STARTERS_CACHE[domain_key] = data
+
+    queries = list(data.get("queries") or [])
+    if queries:
+        merged = list(dict.fromkeys(list(avoid_queries or []) + queries))
+        session["last_welcome_queries"] = merged[-12:]
+        session.modified = True
+    return data
+
+
 @app.route("/")
 @app.route("/<path:raw_text>")
 def partfinder_page(raw_text=None):
@@ -546,6 +621,7 @@ def partfinder_page(raw_text=None):
             _bits.append(f"model number {page_context['model']}")
         seeded_message = " ".join(_bits)
 
+    _domain_key = _store_domain_cache_key()
     return render_template(
         "ai_assistant/partfinder.html",
         BASE_URL=BASE_URL,
@@ -558,6 +634,8 @@ def partfinder_page(raw_text=None):
         SHOP_PUBLIC_URLS=Config.get_public_shop_urls(),
         SHOP_OVERRIDES=Config.get_shop_overrides(),
         STORE_THEME=Config.get_store_theme(),
+        STORE_DOMAIN_KEY=_domain_key,
+        WELCOME_STARTERS=(_WELCOME_STARTERS_CACHE.get(_domain_key) if _domain_key else None),
     )
 
 
@@ -857,6 +935,66 @@ def _support_was_mentioned(ai_text: str, support_fact: str) -> bool:
     return any(n and str(n).lower() in low for n in needles)
 
 
+def _build_unverified_model_response(
+    code: str,
+    entities: dict,
+    memory: dict,
+    save_turn_fn,
+    *,
+    user_message: str = "",
+    session_id: str | None = None,
+    selected_model: str = "gpt-4o",
+):
+    """Build a friendly AI store-miss response when a model code is not in this store's catalog."""
+    entities["model_number"] = None
+    (memory.get("entity_status") or {}).pop("model_number", None)
+    store_label = get_shop_display_name() if Config.has_active_shop() else "our store"
+    store_brand = Config.get_store_brand()
+    has_plate_guide = False
+    try:
+        if Config.has_active_shop():
+            has_plate_guide = bool((get_store_catalog_snapshot() or {}).get("plate_categories"))
+        else:
+            has_plate_guide = True
+    except Exception:
+        has_plate_guide = False
+
+    ai_copy = unverified_model_reply(
+        code,
+        store_name=store_label,
+        store_brand=store_brand,
+        appliance=str(entities.get("appliance") or ""),
+        symptom=", ".join(memory.get("symptoms") or []),
+        user_message=user_message,
+        session_id=session_id or session.get("session_id"),
+        model=selected_model or "gpt-4o-mini",
+    )
+    opts = []
+    if has_plate_guide:
+        opts.append("Where to find my model number?")
+    opts.append("I don't know my model number")
+    sugs = [{"question": ai_copy["question"], "options": opts}]
+    text = ai_copy["message"]
+    track_pending_question(memory, sugs)
+    session["memory"] = memory
+    save_turn_fn(text, memory.get("intent") or "product_search", [], [], suggestions=sugs)
+    return jsonify(
+        {
+            "response": text,
+            "intent": memory.get("intent") or "product_search",
+            "stage": memory.get("stage") or "refine",
+            "suggestions": sugs,
+            "products": [],
+            "ai_suggestions": [],
+            "final_products": [],
+            "causes_grouped": [],
+            "preview_causes": memory.get("preview_causes") or [],
+            "entities": entities,
+            "no_match_reply": True,
+        }
+    )
+
+
 def _unverified_model_reply_if_missing(entities: dict, memory: dict, save_turn_fn):
     """Return a clear store-miss response if only an unknown model code was given."""
     code = (entities.get("model_number") or "").strip()
@@ -870,38 +1008,7 @@ def _unverified_model_reply_if_missing(entities: dict, memory: dict, save_turn_f
         or get_model_page_info(code)
     ):
         return None
-    entities["model_number"] = None
-    (memory.get("entity_status") or {}).pop("model_number", None)
-    store_label = get_shop_display_name() if Config.has_active_shop() else "our store"
-    sugs = [
-        {
-            "question": "How would you like to proceed?",
-            "options": [
-                "Where to find my model number?",
-                "I don't know my model number",
-            ],
-        }
-    ]
-    text = (
-        f"I couldn't find **{code}** in **{store_label}**'s catalog. "
-        "Please double-check the number for any typo, tap **Scan** to photograph "
-        "your appliance label, or tell me your appliance type and the part you need."
-    )
-    track_pending_question(memory, sugs)
-    session["memory"] = memory
-    save_turn_fn(text, "product_search", [], [], suggestions=sugs)
-    return jsonify(
-        {
-            "response": text,
-            "intent": "product_search",
-            "stage": "refine",
-            "suggestions": sugs,
-            "products": [],
-            "ai_suggestions": [],
-            "entities": entities,
-            "no_match_reply": True,
-        }
-    )
+    return _build_unverified_model_response(code, entities, memory, save_turn_fn)
 
 
 def _product_search_key(entities: dict) -> tuple:
@@ -988,6 +1095,297 @@ def md_to_html(text: str) -> str:
     if in_list:
         out.append("</ul>")
     return "".join(out)
+
+
+def _summarize_part_coverage(
+    raw_part_types, catalog_items: list | None, ai_items: list | None
+) -> dict:
+    """Summarize which requested part types matched in catalog, AI suggestions, or neither."""
+    raw_list = (
+        [raw_part_types]
+        if isinstance(raw_part_types, str)
+        else list(raw_part_types or [])
+    )
+    expanded = _expand_part_types(raw_list)
+    requested: list[str] = []
+    seen_req: set[str] = set()
+    for pt in expanded:
+        disp = clean_part_type_display(pt)
+        key = disp.lower()
+        if disp and key not in seen_req:
+            seen_req.add(key)
+            requested.append(disp)
+
+    def _item_part_keys(item: dict) -> set[str]:
+        keys: set[str] = set()
+        raw_pts = item.get("matched_part_types")
+        if isinstance(raw_pts, str):
+            raw_pts = [raw_pts]
+        candidates = list(raw_pts or [])
+        if item.get("matched_part_type"):
+            candidates.append(item.get("matched_part_type"))
+        for c in candidates:
+            if c:
+                keys.add(str(c).strip().lower())
+                keys.add(clean_part_type_display(str(c)).lower())
+        return keys
+
+    catalog_list = list(catalog_items or [])
+    ai_list = list(ai_items or [])
+    catalog_matched: set[str] = set()
+    for item in catalog_list:
+        catalog_matched.update(_item_part_keys(item))
+    if len(requested) == 1 and catalog_list and not catalog_matched:
+        catalog_matched.add(requested[0].lower())
+
+    ai_matched: set[str] = set()
+    for item in ai_list:
+        ai_matched.update(_item_part_keys(item))
+    if len(requested) == 1 and ai_list and not ai_matched and not catalog_matched:
+        ai_matched.add(requested[0].lower())
+
+    parts_found_in_catalog: list[str] = []
+    parts_ai_suggested_only: list[str] = []
+    parts_not_found: list[str] = []
+    for pt in requested:
+        k = pt.lower()
+        if k in catalog_matched:
+            parts_found_in_catalog.append(pt)
+        elif k in ai_matched:
+            parts_ai_suggested_only.append(pt)
+        else:
+            parts_not_found.append(pt)
+
+    shown_parts: list[dict] = []
+    for kind, items in (("catalog", catalog_list), ("ai_suggestion", ai_list)):
+        for item in items:
+            if len(shown_parts) >= 6:
+                break
+            shown_parts.append(
+                {
+                    "title": str(
+                        item.get("title") or item.get("name") or item.get("sku") or ""
+                    ).strip()[:90],
+                    "sku": str(
+                        item.get("sku") or item.get("part_number") or ""
+                    ).strip(),
+                    "matched_part_type": clean_part_type_display(
+                        str(item.get("matched_part_type") or "")
+                    ),
+                    "kind": kind,
+                }
+            )
+
+    return {
+        "requested_parts": requested,
+        "parts_found_in_catalog": parts_found_in_catalog,
+        "parts_ai_suggested_only": parts_ai_suggested_only,
+        "parts_not_found": parts_not_found,
+        "shown_parts": shown_parts,
+    }
+
+
+def _build_search_outcome(
+    catalog_items: list | None, ai_items: list | None, coverage: dict
+) -> str:
+    """Choose the search reply outcome label matching exact per-part coverage."""
+    has_missing = bool(coverage.get("parts_not_found"))
+    has_ai_only = bool(coverage.get("parts_ai_suggested_only"))
+    if catalog_items:
+        return "partial_products_found" if (has_missing or has_ai_only) else "products_found"
+    if ai_items:
+        return "partial_web_leads" if has_missing else "web_leads_only"
+    return "nothing_found"
+
+
+def _compose_with_retry(facts: dict, *, session_id: str | None) -> str:
+    """Call compose_search_reply with one retry so replies stay AI-generated."""
+    for _ in range(2):
+        try:
+            text = compose_search_reply(facts, session_id=session_id)
+        except Exception as _cs_exc:
+            logger.warning(f"compose_search_reply failed: {_cs_exc}")
+            text = ""
+        if text:
+            return text
+    return ""
+
+
+def _reconcile_and_prune(
+    entities: dict,
+    products: list,
+    ai_suggestions: list,
+    how_to_fix: list | None = None,
+) -> tuple[list, list, list]:
+    """Build causes_grouped + final_products and drop AI suggestions rejected against the model."""
+    products_list = list(products or [])
+    ai_list = list(ai_suggestions or [])
+
+    def _collect_distinct_pts(prods: list, ais: list) -> list[str]:
+        pts: list[str] = []
+        for p in prods:
+            pt = p.get("matched_part_type") or (
+                p.get("matched_part_types")[0] if p.get("matched_part_types") else ""
+            )
+            if pt and pt not in pts:
+                pts.append(pt)
+        for s in ais:
+            pt = s.get("matched_part_type") or ""
+            if pt and pt not in pts:
+                pts.append(pt)
+        if not pts and entities.get("part_type") and not entities.get("part_number"):
+            fallback_pts = entities.get("part_type")
+            pts.extend([fallback_pts] if isinstance(fallback_pts, str) else fallback_pts)
+        return pts
+
+    distinct_pts = _collect_distinct_pts(products_list, ai_list)
+    causes_raw = [
+        f"**{pt.title()}** — Replacement component for your appliance."
+        for pt in distinct_pts
+    ]
+    causes_grouped = build_causes_with_products(
+        causes_raw, products_list, ai_list, how_to_fix
+    )
+    final_products = build_final_recommendations(
+        entities, products_list, ai_list, causes_grouped, how_to_fix
+    )
+
+    if entities.get("model_number") and ai_list:
+        kept_skus = {
+            _norm_sku(item.get("sku") or item.get("part_number"))
+            for item in (products_list + final_products)
+            if item.get("sku") or item.get("part_number")
+        }
+        kept_names = {
+            str(item.get("title") or item.get("name") or "").strip().lower()
+            for item in (products_list + final_products)
+            if item.get("title") or item.get("name")
+        }
+        pruned_ai = [
+            s
+            for s in ai_list
+            if (
+                _norm_sku(s.get("part_number")) in kept_skus
+                or str(s.get("name") or "").strip().lower() in kept_names
+            )
+        ]
+        if len(pruned_ai) != len(ai_list):
+            ai_list = pruned_ai
+            if products_list or ai_list:
+                distinct_pts = _collect_distinct_pts(products_list, ai_list)
+                causes_raw = [
+                    f"**{pt.title()}** — Replacement component for your appliance."
+                    for pt in distinct_pts
+                ]
+                causes_grouped = build_causes_with_products(
+                    causes_raw, products_list, ai_list, how_to_fix
+                )
+            else:
+                causes_grouped = []
+
+    return causes_grouped, final_products, ai_list
+
+
+def _finalize_product_response(
+    response_text: str,
+    entities: dict,
+    memory: dict | None,
+    products: list,
+    ai_suggestions: list,
+    *,
+    session_id: str | None,
+    update_db: bool = True,
+) -> tuple[list, list, list, str]:
+    """Reconcile final cards, prune rejected AI suggestions, and refresh the reply from the true outcome."""
+    raw_ai = list(ai_suggestions or [])
+    causes_grouped, final_products, pruned_ai = _reconcile_and_prune(
+        entities, products, raw_ai
+    )
+    updated_reply = refresh_reply_from_final(
+        response_text,
+        entities,
+        memory,
+        products,
+        raw_ai,
+        final_products,
+        session_id=session_id,
+        update_db=update_db,
+    )
+    return causes_grouped, final_products, pruned_ai, updated_reply
+
+
+def _handle_other_model_parts(
+    entities: dict,
+    memory: dict,
+    excluded_pts: list,
+    *,
+    session_id: str | None,
+) -> tuple[list, list, list, str]:
+    """Return other verified catalog parts for the model, excluding previously asked part types."""
+    model_number = (entities.get("model_number") or "").strip()
+    fetched = get_parts_for_model_blocking(model_number) if model_number else []
+    excl_clean = [clean_part_type_display(str(x)).lower() for x in (excluded_pts or []) if x]
+
+    def _matches_excluded(part: dict) -> bool:
+        if not excl_clean:
+            return False
+        hay = " ".join(
+            [
+                str(part.get("part_type") or ""),
+                str(part.get("title") or ""),
+                " ".join(str(t) for t in (part.get("tags") or [])),
+            ]
+        ).lower()
+        return any(
+            re.search(rf"\b{re.escape(term)}\b", hay) is not None
+            for term in excl_clean
+        )
+
+    other_raw = [dict(p) for p in fetched if not _matches_excluded(p)][:20]
+    enriched = resolve_nla_substitutes(enrich_with_availability(other_raw)) if other_raw else []
+    for p in enriched:
+        pt = str(p.get("part_type") or "").strip() or "Other Parts"
+        p["matched_part_type"] = pt
+        p["matched_part_types"] = [pt]
+
+    causes_grouped, final_products, _ = _reconcile_and_prune(entities, enriched, [])
+    available_types = list(
+        dict.fromkeys(
+            str(p.get("matched_part_type") or "").strip()
+            for p in final_products
+            if p.get("matched_part_type")
+        )
+    )
+    shown_summary = [
+        {
+            "title": str(p.get("title") or p.get("name") or p.get("sku") or "")[:90],
+            "sku": str(p.get("sku") or p.get("part_number") or ""),
+            "matched_part_type": str(p.get("matched_part_type") or ""),
+            "kind": "catalog",
+        }
+        for p in final_products[:6]
+    ]
+    facts = {
+        "outcome": "other_model_parts_found" if final_products else "no_other_model_parts",
+        "brand": (entities.get("brand") or "").title(),
+        "appliance": entities.get("appliance") or "",
+        "model_number": model_number,
+        "excluded_parts": [clean_part_type_display(str(x)) for x in (excluded_pts or []) if x],
+        "available_part_types": available_types,
+        "shown_parts": shown_summary,
+        "catalog_match_count": len(final_products),
+        "other_parts_for_model": [],
+        "previous_reply": (session.get("last_reply_text") or "")[:300],
+        "support_contact": "",
+    }
+    reply = _compose_with_retry(facts, session_id=session_id)
+    if not reply:
+        if final_products:
+            reply = f"Here are the other compatible parts in our catalog for model <b>{model_number}</b>."
+        else:
+            reply = f"There are no other compatible parts in our catalog for model <b>{model_number}</b>."
+    _remember_shown_parts(memory, enriched)
+    return enriched, causes_grouped, final_products, reply
 
 
 def _remember_shown_parts(memory: dict | None, items: list | None) -> None:
@@ -1209,22 +1607,28 @@ def run_product_search(
             memory.pop("no_results_count", None)
         pts = entities.get("part_type") or []
         pts = [pts] if isinstance(pts, str) else pts
+        coverage = _summarize_part_coverage(pts, products, ai_suggestions)
+        outcome = _build_search_outcome(products, ai_suggestions, coverage)
+        other_parts = _other_part_types(fetched, exclude=pts) if fetched else []
         facts = {
-            "outcome": "products_found" if products else "web_leads_only",
+            "outcome": outcome,
             "brand": (entities.get("brand") or "").title(),
             "appliance": entities.get("appliance") or "",
             "model_number": model_number,
             "part_number": part_number,
-            "part_wanted": ", ".join(clean_part_type_display(p) for p in pts),
+            "part_wanted": ", ".join(coverage["requested_parts"]),
+            "requested_parts": coverage["requested_parts"],
+            "parts_found_in_catalog": coverage["parts_found_in_catalog"],
+            "parts_ai_suggested_only": coverage["parts_ai_suggested_only"],
+            "parts_not_found": coverage["parts_not_found"],
+            "shown_parts": coverage["shown_parts"],
             "catalog_match_count": len(products),
+            "ai_suggestion_count": len(ai_suggestions),
+            "other_parts_for_model": other_parts,
             "previous_reply": (session.get("last_reply_text") or "")[:300],
             "support_contact": "",
         }
-        try:
-            ai_text = compose_search_reply(facts, session_id=session_id)
-        except Exception as _cs_exc:
-            logger.warning(f"compose_search_reply failed: {_cs_exc}")
-            ai_text = ""
+        ai_text = _compose_with_retry(facts, session_id=session_id)
         if ai_text:
             response_text = ai_text
     return products, response_text, ai_suggestions
@@ -1239,30 +1643,45 @@ def refresh_reply_from_final(
     final_products: list,
     *,
     session_id: str | None,
+    update_db: bool = True,
 ) -> str:
     """The first reply is written BEFORE the AI web picks pass the relevance check.
-    Re-write it from the FINAL cards, only when the text and what is shown disagree."""
+    Re-write it from the FINAL cards whenever outcome or per-part coverage changes."""
     shown = [
         p
         for p in (final_products or [])
         if str(p.get("source") or "") != "reconciled_ai"
     ]
-    if final_products:
-        outcome = "products_found" if shown else "web_leads_only"
-    else:
-        outcome = "nothing_found"
-    first = (
-        "products_found"
-        if products
-        else ("web_leads_only" if ai_suggestions else "nothing_found")
+    shown_ai = [
+        p
+        for p in (final_products or [])
+        if str(p.get("source") or "") == "reconciled_ai"
+    ]
+    pts = entities.get("part_type") or []
+    pts = [pts] if isinstance(pts, str) else pts
+
+    first_cov = _summarize_part_coverage(pts, products, ai_suggestions)
+    first_outcome = _build_search_outcome(products, ai_suggestions, first_cov)
+    final_cov = _summarize_part_coverage(pts, shown, shown_ai)
+    outcome = _build_search_outcome(shown, shown_ai, final_cov)
+
+    first_sig = (
+        first_outcome,
+        tuple(first_cov["parts_found_in_catalog"]),
+        tuple(first_cov["parts_ai_suggested_only"]),
+        tuple(first_cov["parts_not_found"]),
     )
-    if outcome == first:
+    final_sig = (
+        outcome,
+        tuple(final_cov["parts_found_in_catalog"]),
+        tuple(final_cov["parts_ai_suggested_only"]),
+        tuple(final_cov["parts_not_found"]),
+    )
+    if final_sig == first_sig:
         return response_text
 
     model_number = (entities.get("model_number") or "").strip()
     part_number = (entities.get("part_number") or "").strip()
-    pts = entities.get("part_type") or []
-    pts = [pts] if isinstance(pts, str) else pts
     times, support_fact = 1, ""
     if outcome == "nothing_found" and memory is not None:
         key = _product_search_key(entities)
@@ -1289,8 +1708,14 @@ def refresh_reply_from_final(
         "appliance": entities.get("appliance") or "",
         "model_number": model_number,
         "part_number": part_number,
-        "part_wanted": ", ".join(clean_part_type_display(p) for p in pts),
+        "part_wanted": ", ".join(final_cov["requested_parts"]),
+        "requested_parts": final_cov["requested_parts"],
+        "parts_found_in_catalog": final_cov["parts_found_in_catalog"],
+        "parts_ai_suggested_only": final_cov["parts_ai_suggested_only"],
+        "parts_not_found": final_cov["parts_not_found"],
+        "shown_parts": final_cov["shown_parts"],
         "catalog_match_count": len(shown),
+        "ai_suggestion_count": len(shown_ai),
         "model_found_in_catalog": model_known,
         "model_exists_in_catalog": (
             (
@@ -1307,19 +1732,16 @@ def refresh_reply_from_final(
         "previous_reply": (session.get("last_reply_text") or "")[:300],
         "support_contact": support_fact,
     }
-    try:
-        text = compose_search_reply(facts, session_id=session_id)
-    except Exception as exc:
-        logger.warning(f"refresh_reply_from_final failed: {exc}")
-        text = ""
+    text = _compose_with_retry(facts, session_id=session_id)
     if not text:
         return response_text
     if _support_was_mentioned(text, support_fact) and memory is not None:
         memory["support_shown"] = True
-    try:
-        db.update_ai_message(session.get("last_message_id"), text)
-    except Exception as exc:
-        logger.warning(f"update_ai_message failed: {exc}")
+    if update_db:
+        try:
+            db.update_ai_message(session.get("last_message_id"), text)
+        except Exception as exc:
+            logger.warning(f"update_ai_message failed: {exc}")
     return text
 
 
@@ -1780,6 +2202,31 @@ def reset_if_model_appliance_differs(
     return True
 
 
+def _apply_single_store_brand(memory: dict) -> None:
+    """Pre-fill entities.brand when running on a single-brand store (e.g. sony, lenovo)."""
+    if not isinstance(memory, dict):
+        return
+    store_brand = Config.get_store_brand()
+    if not store_brand:
+        return
+    ents = memory.setdefault("entities", {})
+    if not (ents.get("brand") or "").strip():
+        ents["brand"] = store_brand
+        memory["brand_from_store"] = store_brand
+        status = memory.get("entity_status")
+        if isinstance(status, dict):
+            status["brand"] = "provided"
+
+
+def _store_appliance_options() -> list[str]:
+    key = Config.get_active_shop_key()
+    if key == "sony":
+        return ["TV", "Audio", "Camera", "Laptop", "Gaming", "Other"]
+    if key == "lenovo":
+        return ["Laptop", "Desktop", "Monitor", "Tablet", "Chromebook", "Other"]
+    return list(NO_MODEL_APPLIANCE_OPTIONS)
+
+
 def reset_if_model_brand_differs(
     memory: dict, extracted: dict, verified_codes: dict, user_message: str
 ) -> bool:
@@ -1796,6 +2243,8 @@ def reset_if_model_brand_differs(
     ents = memory.get("entities") or {}
     held_brand = (ents.get("brand") or "").strip().lower()
     if not new_model or not held_brand or new_model == (ents.get("model_number") or ""):
+        return False
+    if memory.get("brand_from_store"):
         return False
     if (extracted.get("brand") or "").strip() or (
         extracted.get("appliance") or ""
@@ -2647,6 +3096,7 @@ def _chat_core():
     # 1. Load session memory
     # -----------------------------------------------------------------------
     memory: dict = session.get("memory") or copy.deepcopy(DEFAULT_MEMORY)
+    _apply_single_store_brand(memory)
     _page_ctx_turn = False  # True only on the turn that carried query-param values
     # 1a. Page context from the website (part / model / brand / appliance).
     _pc = (request.json or {}).get("page_context")
@@ -2840,6 +3290,40 @@ def _chat_core():
                 order_in_progress = False
 
     # -----------------------------------------------------------------------
+    # 2a. Handle pending model-vs-part disambiguation (when one SKU is both).
+    # -----------------------------------------------------------------------
+    _preverified_ambiguous_codes = None
+    _ps_pre = memory.get("pending_context_switch")
+    if (
+        _ps_pre
+        and not order_in_progress
+        and _ps_pre.get("type") == "model_or_part_disambiguation"
+    ):
+        _amb_code = str(_ps_pre.get("code") or "").strip()
+        _amb_detected = detect_alphanumeric_codes(user_message) or {}
+        _amb_other_code = any(
+            _amb_detected.get(k)
+            and _norm_sku(_amb_detected.get(k)) != _norm_sku(_amb_code)
+            for k in ("part_number", "model_number")
+        )
+        memory["pending_context_switch"] = None
+        if not _amb_other_code and _amb_code:
+            _res = disambiguate_model_or_part(
+                _amb_code,
+                user_message,
+                memory,
+                model_title=_ps_pre.get("model_title") or "",
+                part_title=_ps_pre.get("part_title") or "",
+                awaiting_clarification=True,
+                session_id=session_id,
+                model=selected_model,
+            )
+            if _res["decision"] == "part":
+                _preverified_ambiguous_codes = {"part_number": _amb_code}
+            elif _res["decision"] == "model":
+                _preverified_ambiguous_codes = {"model_number": _amb_code}
+
+    # -----------------------------------------------------------------------
     # 2b. Handle pending context-switch handshake FIRST.
     # -----------------------------------------------------------------------
     pending_switch = memory.get("pending_context_switch")
@@ -2929,45 +3413,16 @@ def _chat_core():
                 memory["stage"] = "show_products"
                 memory["intent"] = "product_search"
 
-                distinct_pts = []
-                for p in products or []:
-                    pt = p.get("matched_part_type") or (
-                        p.get("matched_part_types")[0]
-                        if p.get("matched_part_types")
-                        else ""
+                causes_grouped, final_products, ai_suggestions, response_text = (
+                    _finalize_product_response(
+                        response_text,
+                        _ents_current,
+                        memory,
+                        products,
+                        ai_suggestions,
+                        session_id=session_id,
+                        update_db=False,
                     )
-                    if pt and pt not in distinct_pts:
-                        distinct_pts.append(pt)
-                for s in ai_suggestions or []:
-                    pt = s.get("matched_part_type") or ""
-                    if pt and pt not in distinct_pts:
-                        distinct_pts.append(pt)
-                if not distinct_pts and _ents_current.get("part_type") and not _ents_current.get("part_number"):
-                    _fallback_pts = _ents_current.get("part_type")
-                    distinct_pts.extend(
-                        [_fallback_pts]
-                        if isinstance(_fallback_pts, str)
-                        else _fallback_pts
-                    )
-
-                causes_raw_now = [
-                    f"**{pt.title()}** — Replacement component for your appliance."
-                    for pt in distinct_pts
-                ]
-                causes_grouped = build_causes_with_products(
-                    causes_raw_now, products, ai_suggestions
-                )
-                final_products = build_final_recommendations(
-                    _ents_current, products, ai_suggestions, causes_grouped
-                )
-                response_text = refresh_reply_from_final(
-                    response_text,
-                    _ents_current,
-                    memory,
-                    products,
-                    ai_suggestions,
-                    final_products,
-                    session_id=session_id,
                 )
 
                 _save_turn(
@@ -3370,9 +3825,80 @@ def _chat_core():
                 else:
                     raw_detected.pop("candidates", None)
 
-        verified_codes = verify_with_shopify(raw_detected)
+        if _preverified_ambiguous_codes is not None:
+            raw_detected = dict(_preverified_ambiguous_codes)
+            verified_codes = dict(_preverified_ambiguous_codes)
+        else:
+            verified_codes = verify_with_shopify(raw_detected)
+        _both_codes = verified_codes.pop("both_codes", None) or []
         for _k, _v in _trusted.items():
             verified_codes.setdefault(_k, _v)  # a typed, verified code still wins
+
+        # ONLY when Shopify finds the exact same SKU as BOTH a Model and a Part:
+        # read the user's query to pick model vs part, or ask cleanly if ambiguous.
+        if (
+            _both_codes
+            and not _is_label_scan_message
+            and _preverified_ambiguous_codes is None
+        ):
+            _amb = _both_codes[0]
+            _amb_code = str(_amb.get("code") or "").strip()
+            _amb_norm = _norm_sku(_amb_code)
+            if _amb_code:
+                _amb_res = disambiguate_model_or_part(
+                    _amb_code,
+                    user_message,
+                    memory,
+                    model_title=_amb.get("model_title") or "",
+                    part_title=_amb.get("part_title") or "",
+                    awaiting_clarification=False,
+                    session_id=session_id,
+                    model=selected_model,
+                )
+                logger.info(
+                    f"Dual-role SKU '{_amb_code}' (Model + Part in Shopify) -> decision={_amb_res['decision']}"
+                )
+                if _amb_res["decision"] == "model":
+                    if _norm_sku(verified_codes.get("part_number")) == _amb_norm:
+                        verified_codes.pop("part_number", None)
+                    verified_codes["model_number"] = _amb_code
+                elif _amb_res["decision"] == "part":
+                    if _norm_sku(verified_codes.get("model_number")) == _amb_norm:
+                        verified_codes.pop("model_number", None)
+                    verified_codes["part_number"] = _amb_code
+                else:
+                    memory["pending_context_switch"] = {
+                        "type": "model_or_part_disambiguation",
+                        "code": _amb_code,
+                        "model_title": _amb.get("model_title") or "",
+                        "part_title": _amb.get("part_title") or "",
+                        "original_message": user_message,
+                    }
+                    session["memory"] = memory
+                    _q = _amb_res["question"]
+                    _opts = [_amb_res["part_option"], _amb_res["model_option"]]
+                    _save_turn(
+                        _q,
+                        memory.get("intent") or "product_search",
+                        [],
+                        [],
+                        suggestions=[{"question": _q, "options": _opts}],
+                    )
+                    return jsonify(
+                        {
+                            "response": _q,
+                            "intent": memory.get("intent") or "product_search",
+                            "stage": memory.get("stage", "intake"),
+                            "context_switch_pending": True,
+                            "suggestions": [{"question": _q, "options": _opts}],
+                            "products": [],
+                            "ai_suggestions": [],
+                            "final_products": [],
+                            "causes_grouped": [],
+                            "preview_causes": memory.get("preview_causes") or [],
+                            "entities": memory["entities"],
+                        }
+                    )
 
         # Pending ambiguous code from an earlier compatibility turn (neither
         # verified as model nor part on its own) + a verified model/part now:
@@ -3865,43 +4391,15 @@ def _chat_core():
             # short-circuit path returned "products" (Catalog tab, correct) but no
             # "final_products"/"causes_grouped", so the Final View tab (shown by
             # default in index.html) rendered empty even when Algolia found hits.
-            distinct_pts = []
-            for p in products or []:
-                pt = p.get("matched_part_type") or (
-                    p.get("matched_part_types")[0]
-                    if p.get("matched_part_types")
-                    else ""
+            causes_grouped, final_products, ai_suggestions, response_text = (
+                _finalize_product_response(
+                    response_text,
+                    _entities_now,
+                    memory,
+                    products,
+                    ai_suggestions,
+                    session_id=session_id,
                 )
-                if pt and pt not in distinct_pts:
-                    distinct_pts.append(pt)
-            for s in ai_suggestions or []:
-                pt = s.get("matched_part_type") or ""
-                if pt and pt not in distinct_pts:
-                    distinct_pts.append(pt)
-            if not distinct_pts and _entities_now.get("part_type") and not _entities_now.get("part_number"):
-                _fallback_pts = _entities_now.get("part_type")
-                distinct_pts.extend(
-                    [_fallback_pts] if isinstance(_fallback_pts, str) else _fallback_pts
-                )
-
-            causes_raw_now = [
-                f"**{pt.title()}** — Replacement component for your appliance."
-                for pt in distinct_pts
-            ]
-            causes_grouped = build_causes_with_products(
-                causes_raw_now, products, ai_suggestions
-            )
-            final_products = build_final_recommendations(
-                _entities_now, products, ai_suggestions, causes_grouped
-            )
-            response_text = refresh_reply_from_final(
-                response_text,
-                _entities_now,
-                memory,
-                products,
-                ai_suggestions,
-                final_products,
-                session_id=session_id,
             )
 
             return jsonify(
@@ -4149,10 +4647,13 @@ def _chat_core():
             memory.get("intent") == "troubleshooting"
             and memory.get("stage") in ("diagnose", "analyze", "intake")
             and not extracted.get("part_type")
+            and not combined_result.get("wants_other_parts")
         ):
             logger.info(
                 f"Intent kept as 'troubleshooting' during diagnostic flow (AI returned '{new_intent}')"
             )
+        elif combined_result.get("wants_other_parts"):
+            memory["intent"] = "product_search"
         elif new_intent == "fallback" and memory.get("intent") in (
             "product_search",
             "troubleshooting",
@@ -4197,6 +4698,13 @@ def _chat_core():
                 logger.info(
                     f"Intent upgraded from fallback → product_search (validate_brand found: {brand})"
                 )
+
+        if not (extracted.get("appliance") or "").strip():
+            _det_app = detect_appliance_mention(user_message)
+            if _det_app:
+                extracted["appliance"] = _det_app
+                if memory["intent"] == "fallback":
+                    memory["intent"] = "product_search"
 
         # Combine AI-extracted entities + verified alphanumeric codes for context-switch detection
         # Safety net: the LLM sometimes files a bare model/part number under "brand".
@@ -4293,6 +4801,128 @@ def _chat_core():
                         "entities": _cf["entities"],
                     }
                 )
+
+        # -------------------------------------------------------------------
+        # 4a+. Single-brand & store-catalog guard: if the user asks about a
+        # brand this single-brand store doesn't sell, or an appliance/product
+        # category absent from this store's Shopify catalog, respond warmly
+        # with 2-3 dynamic parts/categories from this store instead of letting
+        # the wrong brand/appliance enter search state.
+        # -------------------------------------------------------------------
+        _verified_in_cat = any(
+            verified_codes.get(k) and is_code_verified_in_catalog(verified_codes[k])
+            for k in ("model_number", "part_number")
+        )
+        if Config.has_active_shop() and not _verified_in_cat:
+            _store_brand = Config.get_store_brand()
+            _req_brand = (brand or extracted.get("brand") or "").strip()
+            _req_app = (extracted.get("appliance") or "").strip()
+            _brand_mismatch = bool(
+                _store_brand
+                and _req_brand
+                and _store_brand.lower() not in _req_brand.lower()
+            )
+            _app_mismatch = bool(
+                _req_app
+                and not store_sells_appliance(
+                    _req_app, hint_options=_store_appliance_options()
+                )
+            )
+            if _brand_mismatch or _app_mismatch:
+                _snap = get_store_catalog_snapshot()
+                _store_name = get_shop_display_name() or _snap.get("store_name") or ""
+                _oos = out_of_scope_store_reply(
+                    user_message,
+                    store_name=_store_name,
+                    store_brand=_store_brand,
+                    requested_brand=_req_brand if _brand_mismatch else "",
+                    requested_appliance=_req_app if _app_mismatch else "",
+                    snapshot=_snap,
+                    session_id=session_id,
+                    model=selected_model,
+                )
+                _oos_suggs = (
+                    [{"question": _oos["question"], "options": _oos["options"]}]
+                    if _oos.get("options")
+                    else []
+                )
+                _save_turn(
+                    _oos["message"],
+                    "product_search",
+                    [],
+                    [],
+                    suggestions=_oos_suggs,
+                )
+                return jsonify(
+                    {
+                        "response": _oos["message"],
+                        "intent": "product_search",
+                        "stage": memory.get("stage", "intake"),
+                        "suggestions": _oos_suggs,
+                        "products": [],
+                        "ai_suggestions": [],
+                        "final_products": [],
+                        "causes_grouped": [],
+                        "preview_causes": [],
+                        "entities": memory["entities"],
+                        "no_match_reply": True,
+                    }
+                )
+
+        # -------------------------------------------------------------------
+        # 4a++. Early unverified-model check: if the user just typed a model
+        # code that does NOT exist in this store's Shopify catalog, stop right
+        # here (do NOT store it in entities or dive deep into diagnosis) and
+        # respond with a friendly AI message noting it wasn't found / may have
+        # a typo. Skip for compatibility checks and label scans.
+        # -------------------------------------------------------------------
+        _awaiting_mdl = (
+            memory.get("awaiting_field") == "model_number"
+            or "model" in (memory.get("pending_question") or "").lower()
+        )
+        _cand_unverified_model = (verified_codes.get("model_number") or "").strip()
+        if (
+            not _cand_unverified_model
+            and _awaiting_mdl
+            and (verified_codes.get("part_number") or "").strip()
+            and not is_code_verified_in_catalog(verified_codes["part_number"])
+        ):
+            _cand_unverified_model = verified_codes["part_number"].strip()
+
+        _is_compat_ctx = bool(
+            combined_result.get("is_compatibility_question")
+            or _COMPAT_Q_RE.search(user_message or "")
+            or memory.get("compat_check_model")
+            or memory.get("compat_check_part")
+        )
+        if (
+            Config.has_active_shop()
+            and _cand_unverified_model
+            and not _is_label_scan_message
+            and not _is_compat_ctx
+            and not order_in_progress
+            and not is_code_verified_in_catalog(_cand_unverified_model)
+            and not get_model_page_info(_cand_unverified_model)
+            and not get_parts_for_model_blocking(_cand_unverified_model)
+            and (
+                user_message.strip() == _cand_unverified_model
+                or len(_cand_unverified_model) >= 6
+                or _awaiting_mdl
+                or re.search(r"\bmodels?\b", user_message or "", re.I)
+            )
+        ):
+            logger.info(
+                f"Unverified model '{_cand_unverified_model}' not in {Config.get_active_shop_key()} catalog — prompting user cleanly instead of advancing flow."
+            )
+            return _build_unverified_model_response(
+                _cand_unverified_model,
+                memory["entities"],
+                memory,
+                _save_turn,
+                user_message=user_message,
+                session_id=session_id,
+                selected_model=selected_model,
+            )
 
         # -------------------------------------------------------------------
         # 4b. Context-switch detection & auto-application
@@ -4692,6 +5322,7 @@ def _chat_core():
         prefix=_pref,
     )
 
+    _apply_single_store_brand(memory)
     # Ensure intent is never None or empty
     if not memory.get("intent"):
         memory["intent"] = "troubleshooting"
@@ -4751,8 +5382,8 @@ def _chat_core():
                     ) in (None, "", "intake"):
                         memory["stage"] = "diagnose"
                     if _nm_step == "appliance":
-                        _nm_q = "Which appliance is this for?"
-                        _nm_opts = list(NO_MODEL_APPLIANCE_OPTIONS)
+                        _nm_q = "Which product or appliance is this for?" if Config.get_store_brand() else "Which appliance is this for?"
+                        _nm_opts = _store_appliance_options()
                         _nm_text = short_reply(
                             "The customer cannot find their model number. Reassure them "
                             "that is fine and ask which appliance type it is.",
@@ -5234,6 +5865,47 @@ def _chat_core():
 
     # ===== PRODUCT SEARCH =====
     if intent == "product_search":
+        _wants_other_for_model = bool(entities.get("model_number")) and (
+            bool(_cr_now.get("wants_other_parts"))
+            or (
+                bool(_cr_now.get("wants_more_options"))
+                and not (extracted.get("part_type") or [])
+                and not (verified_codes or {}).get("part_number")
+            )
+        )
+        if _wants_other_for_model:
+            _excluded_pts = list(entities.get("part_type") or [])
+            entities["part_type"] = []
+            entities["part_number"] = None
+            memory["entities"] = entities
+            products, causes_grouped, final_products, response_text = (
+                _handle_other_model_parts(
+                    entities, memory, _excluded_pts, session_id=session_id
+                )
+            )
+            memory["stage"] = "show_products"
+            memory = track_pending_question(memory, [])
+            session["memory"] = memory
+            _save_turn(
+                response_text,
+                "product_search",
+                products,
+                [],
+                suggestions=[],
+            )
+            return jsonify(
+                {
+                    "response": response_text,
+                    "intent": "product_search",
+                    "stage": "show_products",
+                    "suggestions": [],
+                    "products": products,
+                    "ai_suggestions": [],
+                    "causes_grouped": causes_grouped,
+                    "final_products": final_products,
+                    "entities": entities,
+                }
+            )
 
         has_part_number = bool(entities.get("part_number"))
         has_model_and_part = bool(entities.get("model_number")) and bool(
@@ -5253,6 +5925,18 @@ def _chat_core():
                 memory, entities, products, response_text, ai_suggestions
             )
 
+            causes_grouped, final_products, ai_suggestions, response_text = (
+                _finalize_product_response(
+                    response_text,
+                    entities,
+                    memory,
+                    products,
+                    ai_suggestions,
+                    session_id=session_id,
+                    update_db=False,
+                )
+            )
+
             memory["stage"] = "show_products"
             session["memory"] = memory
             _save_turn(
@@ -5263,7 +5947,7 @@ def _chat_core():
                 suggestions=[],
             )
 
-            if not products and not ai_suggestions:
+            if not products and not ai_suggestions and not final_products:
                 return jsonify(
                     {
                         "response": response_text,
@@ -5278,44 +5962,6 @@ def _chat_core():
                     }
                 )
 
-            distinct_pts = []
-            for p in products or []:
-                pt = p.get("matched_part_type") or (
-                    p.get("matched_part_types")[0]
-                    if p.get("matched_part_types")
-                    else ""
-                )
-                if pt and pt not in distinct_pts:
-                    distinct_pts.append(pt)
-            for s in ai_suggestions or []:
-                pt = s.get("matched_part_type") or ""
-                if pt and pt not in distinct_pts:
-                    distinct_pts.append(pt)
-            if not distinct_pts and entities.get("part_type") and not entities.get("part_number"):
-                _fallback_pts = entities.get("part_type")
-                distinct_pts.extend(
-                    [_fallback_pts] if isinstance(_fallback_pts, str) else _fallback_pts
-                )
-
-            causes_raw_ps = [
-                f"**{pt.title()}** — Replacement component for your appliance."
-                for pt in distinct_pts
-            ]
-            causes_grouped = build_causes_with_products(
-                causes_raw_ps, products, ai_suggestions
-            )
-            final_products = build_final_recommendations(
-                entities, products, ai_suggestions, causes_grouped
-            )
-            response_text = refresh_reply_from_final(
-                response_text,
-                entities,
-                memory,
-                products,
-                ai_suggestions,
-                final_products,
-                session_id=session_id,
-            )
             return jsonify(
                 {
                     "response": response_text,
@@ -5343,7 +5989,9 @@ def _chat_core():
         ):
             _nm_parts = list(dict.fromkeys(_nm_parts))
             _nm_shown = list(memory.get("nm_shown_parts") or [])
-            if _nm_shown and _cr_now.get("wants_more_options"):
+            if _nm_shown and (
+                _cr_now.get("wants_more_options") or _cr_now.get("wants_other_parts")
+            ):
                 _more = suggest_other_parts(
                     entities.get("appliance") or "",
                     entities.get("brand") or "",
@@ -5465,6 +6113,8 @@ def _chat_core():
             _e.get("model_number")
             and not _e.get("part_type")
             and not _e.get("part_number")
+            and not (verified_codes or {}).get("model_number")
+            and not (verified_codes or {}).get("part_number")
             and "part" in (memory.get("pending_question") or "").lower()
         ):
             try:
@@ -5540,6 +6190,17 @@ def _chat_core():
                 selected_model=selected_model,
                 memory=memory,
             )
+            causes_grouped, final_products, ai_suggestions, response_text = (
+                _finalize_product_response(
+                    response_text,
+                    entities,
+                    memory,
+                    products,
+                    ai_suggestions,
+                    session_id=session_id,
+                    update_db=False,
+                )
+            )
             memory["stage"] = "show_products"
             memory = track_pending_question(memory, [])
             session["memory"] = memory
@@ -5549,45 +6210,6 @@ def _chat_core():
                 products,
                 ai_suggestions,
                 suggestions=[],
-            )
-
-            distinct_pts = []
-            for p in products or []:
-                pt = p.get("matched_part_type") or (
-                    p.get("matched_part_types")[0]
-                    if p.get("matched_part_types")
-                    else ""
-                )
-                if pt and pt not in distinct_pts:
-                    distinct_pts.append(pt)
-            for s in ai_suggestions or []:
-                pt = s.get("matched_part_type") or ""
-                if pt and pt not in distinct_pts:
-                    distinct_pts.append(pt)
-            if not distinct_pts and entities.get("part_type") and not entities.get("part_number"):
-                _fallback_pts = entities.get("part_type")
-                distinct_pts.extend(
-                    [_fallback_pts] if isinstance(_fallback_pts, str) else _fallback_pts
-                )
-
-            causes_raw_ps = [
-                f"**{pt.title()}** — Replacement component for your appliance."
-                for pt in distinct_pts
-            ]
-            causes_grouped = build_causes_with_products(
-                causes_raw_ps, products, ai_suggestions
-            )
-            final_products = build_final_recommendations(
-                entities, products, ai_suggestions, causes_grouped
-            )
-            response_text = refresh_reply_from_final(
-                response_text,
-                entities,
-                memory,
-                products,
-                ai_suggestions,
-                final_products,
-                session_id=session_id,
             )
             return jsonify(
                 {
@@ -6475,20 +7097,51 @@ def rate_chat():
 # ===========================================================================
 
 
+@app.route("/welcome-suggestions", methods=["GET"])
+def welcome_suggestions():
+    """Return store-specific welcome queries, cached per (shop_key, shop_domain)."""
+    shop_err = _require_active_shop()
+    if shop_err:
+        return shop_err
+    force_refresh = request.args.get("force") == "1"
+    return jsonify(
+        {
+            "ok": True,
+            "domain_key": _store_domain_cache_key(),
+            "welcome_starters": _build_welcome_starters(force_refresh=force_refresh),
+        }
+    )
+
+
 @app.route("/reset-session", methods=["POST"])
 def reset_session():
     active_shop = Config.get_active_shop_key()
+    prev_welcome = list(session.get("last_welcome_queries") or [])
     session.clear()
     session["session_id"] = str(uuid.uuid4())
     session["memory"] = copy.deepcopy(DEFAULT_MEMORY)
     if active_shop:
         session["shop_key"] = active_shop
+    if prev_welcome:
+        session["last_welcome_queries"] = prev_welcome[-12:]
     session.modified = True
+    _domain_key = _store_domain_cache_key()
+    starters = _WELCOME_STARTERS_CACHE.get(_domain_key) if _domain_key else None
     logger.info(
         f"Session reset: {session['session_id']} | shop={_shop_log_label(active_shop)}"
     )
     return _attach_chat_state(
-        (jsonify({"ok": True, "memory": session["memory"], "shop": active_shop}), 200)
+        (
+            jsonify(
+                {
+                    "ok": True,
+                    "memory": session["memory"],
+                    "shop": active_shop,
+                    "welcome_starters": starters,
+                }
+            ),
+            200,
+        )
     )
 
 # # ===========================================================================

@@ -38,9 +38,11 @@ from flask import (
     jsonify,
     render_template,
     request,
+    send_from_directory,
     session,
     Response,
     stream_with_context,
+    url_for,
 )
 from flask_cors import CORS
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
@@ -194,7 +196,7 @@ app.config.update(
 
 db.init_db()  # create tables on startup if they don't exist
 _CORS_ORIGINS = [
-    "https://a048-150-129-146-122.ngrok-free.app",
+    "https://8aaa-150-129-146-122.ngrok-free.app",
     "http://127.0.0.1:5000",
     "http://localhost:5000",
     "http://127.0.0.1:4040",
@@ -222,12 +224,27 @@ _CHAT_STATE_KEYS = (
     "last_message_id",
     "cart_id",
     "shop_key",
+    "no_override",
     "last_active",
 )
 
 
 def _chat_state_serializer() -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(app.secret_key, salt="chat-state-v1")
+
+
+def _mint_tab_chat_state(shop_key: str | None = None, no_override: bool = False) -> str:
+    """Create a fresh, signed per-tab chat_state token so concurrent tabs never share state."""
+    state: dict = {
+        "session_id": str(uuid.uuid4()),
+        "memory": copy.deepcopy(DEFAULT_MEMORY),
+        "last_active": datetime.now(timezone.utc).isoformat(),
+    }
+    if shop_key:
+        state["shop_key"] = shop_key
+    if no_override:
+        state["no_override"] = True
+    return _chat_state_serializer().dumps(state)
 
 
 def _dump_chat_state() -> str:
@@ -356,41 +373,62 @@ def setup_session() -> None:
 
     # Guarantee a clean session when the client explicitly flags a post-reset turn,
     # even if the browser retained a stale session cookie across proxy/iframe layers.
+    def _truthy_flag(val) -> bool:
+        return val in (True, 1, "1", "true", "True")
+
     forced_reset = isinstance(payload, dict) and payload.get("reset_session") is True
+    restored_from_token = False
+    restored_no_override = False
     if forced_reset:
         hint_shop = _resolve_request_shop_hint() or session.get("shop_key")
-        session.clear()
+        for k in _CHAT_STATE_KEYS:
+            session.pop(k, None)
         raw_state = payload.get("chat_state")
         restored = _load_chat_state(raw_state) if raw_state else None
         if restored and restored.get("session_id"):
             for key in _CHAT_STATE_KEYS:
                 if key in restored and restored[key] is not None:
                     session[key] = restored[key]
+            restored_no_override = bool(restored.get("no_override"))
         else:
             session["session_id"] = str(uuid.uuid4())
             session["memory"] = copy.deepcopy(DEFAULT_MEMORY)
         if hint_shop and "shop_key" not in session:
-            resolved_hint = Config.resolve_shop_key(hint_shop)
+            _no_ov_hint = (
+                _truthy_flag(request.args.get("no_override"))
+                or _truthy_flag(payload.get("no_override"))
+            )
+            resolved_hint = Config.resolve_shop_key(
+                hint_shop, apply_override=not _no_ov_hint
+            )
             if resolved_hint:
                 session["shop_key"] = resolved_hint
+        restored_from_token = True
 
-    # Restore signed chat_state when the browser did not return a session cookie
-    # (e.g., third-party cookie blocking, Safari/Incognito, or plain HTTP).
-    if "session_id" not in session and request.method in ("POST", "PUT", "PATCH"):
+    # Always restore per-tab signed chat_state when present on POST/PUT/PATCH so
+    # multiple tabs in the same browser stay completely isolated from each other.
+    if not forced_reset and request.method in ("POST", "PUT", "PATCH"):
         raw_state = None
         if isinstance(payload, dict):
             raw_state = payload.get("chat_state")
         if not raw_state:
             raw_state = request.form.get("chat_state")
         restored = _load_chat_state(raw_state) if raw_state else None
-        if restored:
+        if restored and restored.get("session_id"):
+            for k in _CHAT_STATE_KEYS:
+                session.pop(k, None)
             for key in _CHAT_STATE_KEYS:
                 if key in restored and restored[key] is not None:
                     session[key] = restored[key]
+            restored_from_token = True
+            restored_no_override = bool(restored.get("no_override"))
+        elif raw_state:
+            # Token invalid/expired -> reset only chat state keys for this turn
+            for k in _CHAT_STATE_KEYS:
+                session.pop(k, None)
 
-    # Reset the whole session (including conversation memory) if the last
-    # request was more than SESSION_TIMEOUT ago.
-    last_active_raw = session.get("last_active")
+    # Reset cookie-backed chat state if the last request was over SESSION_TIMEOUT ago.
+    last_active_raw = None if restored_from_token else session.get("last_active")
     if last_active_raw:
         try:
             last_active = datetime.fromisoformat(last_active_raw)
@@ -398,12 +436,14 @@ def setup_session() -> None:
                 logger.info(
                     f"Session inactive for over {SESSION_TIMEOUT} — resetting session."
                 )
-                session.clear()
+                for k in _CHAT_STATE_KEYS:
+                    session.pop(k, None)
         except (ValueError, TypeError) as exc:
             logger.warning(
                 f"Could not parse last_active timestamp ({exc}) — resetting session."
             )
-            session.clear()
+            for k in _CHAT_STATE_KEYS:
+                session.pop(k, None)
 
     is_new_session = "session_id" not in session
     if is_new_session:
@@ -419,13 +459,28 @@ def setup_session() -> None:
         if request.endpoint in _PAGE_ENTRY_ENDPOINTS
         else (shop_hint or session.get("shop_key"))
     )
-    active_shop = Config.set_active_shop(effective_hint)
+    no_override = bool(
+        _truthy_flag(request.args.get("no_override"))
+        or _truthy_flag(request.form.get("no_override"))
+        or (isinstance(payload, dict) and _truthy_flag(payload.get("no_override")))
+        or restored_no_override
+        or (
+            request.endpoint not in _PAGE_ENTRY_ENDPOINTS
+            and session.get("no_override")
+        )
+    )
+    active_shop = Config.set_active_shop(effective_hint, apply_override=not no_override)
     if session.get("shop_key") and session.get("shop_key") != active_shop:
         session.pop("cart_id", None)
     if active_shop:
         session["shop_key"] = active_shop
+        if no_override:
+            session["no_override"] = True
+        else:
+            session.pop("no_override", None)
     else:
         session.pop("shop_key", None)
+        session.pop("no_override", None)
 
     if (is_new_session or forced_reset) and not request.path.startswith("/static/"):
         label = "Session started" if is_new_session else "Session reset on chat"
@@ -589,6 +644,70 @@ def _build_welcome_starters(
     return data
 
 
+_STORE_BACKGROUND_DIR = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "static", "background"
+)
+_STORE_PREVIEW_LABELS = {
+    "spark": ("Spark Store", "Spark"),
+    "minal": ("Minal Test Store", "Minal"),
+    "sony": ("Sony Parts", "Sony"),
+    "lenovo": ("LenovoPart", "Lenovo"),
+}
+_STORE_LAUNCHER_POS = {
+    "spark": "left:50%;top:88.8%;",
+    "minal": "left:50%;top:96.2%;",
+    "sony": "left:50%;top:92.8%;",
+    "lenovo": "left:50%;top:90.5%;",
+}
+
+
+def _resolve_store_background_url(shop_key: str) -> str:
+    """Return URL to a store's static screenshot in static/background/ if present."""
+    clean = re.sub(r"[^a-z0-9_-]+", "", (shop_key or "").strip().lower())
+    if not clean or not os.path.isdir(_STORE_BACKGROUND_DIR):
+        return ""
+    for ext in (".png", ".jpg", ".jpeg", ".webp"):
+        fname = f"{clean}{ext}"
+        if os.path.isfile(os.path.join(_STORE_BACKGROUND_DIR, fname)):
+            return url_for("static", filename=f"background/{fname}")
+    return ""
+
+
+def _build_store_launcher_cards() -> list[dict]:
+    """Build metadata for the 4-store local storefront preview UI."""
+    overrides = Config.get_shop_overrides()
+    cards: list[dict] = []
+    for key, cfg in Config.SHOPIFY_STORES.items():
+        name, short_name = _STORE_PREVIEW_LABELS.get(key, (key.title(), key.title()))
+        theme = Config.get_store_theme(key, apply_override=False)
+        cards.append(
+            {
+                "key": key,
+                "name": name,
+                "short_name": short_name,
+                "store": cfg.get("store") or "",
+                "public_url": cfg.get("public_url") or "",
+                "has_creds": Config._has_admin_creds(cfg),
+                "override_target": overrides.get(key) or "",
+                "theme": theme,
+                "launcher_bg": theme.get("primary") or theme.get("launcher_bg") or "#1360C5",
+                "launcher_pos": _STORE_LAUNCHER_POS.get(key, "left:50%;top:90%;"),
+                "bg_url": _resolve_store_background_url(key),
+            }
+        )
+    return cards
+
+
+@app.route("/script.js")
+def embed_script():
+    """Serve the storefront launcher script for local preview without affecting live embeds."""
+    return send_from_directory(
+        os.path.dirname(os.path.abspath(__file__)),
+        "script.js",
+        mimetype="application/javascript",
+    )
+
+
 @app.route("/")
 @app.route("/<path:raw_text>")
 def partfinder_page(raw_text=None):
@@ -621,7 +740,32 @@ def partfinder_page(raw_text=None):
             _bits.append(f"model number {page_context['model']}")
         seeded_message = " ".join(_bits)
 
+    explicit_shop_param = (request.args.get("shop") or "").strip()
+    if (
+        not raw_text
+        and not seeded_message
+        and not page_context
+        and not explicit_shop_param
+        and not Config.has_active_shop()
+    ):
+        raw_preview = (request.args.get("preview") or "").strip().lower()
+        cards = _build_store_launcher_cards()
+        card_map = {c["key"]: c for c in cards}
+        preview_shop = (
+            card_map.get(Config.resolve_shop_key(raw_preview, apply_override=False))
+            if raw_preview
+            else None
+        )
+        return render_template(
+            "ai_assistant/store_launcher.html",
+            STORES=cards,
+            PREVIEW_SHOP=preview_shop,
+            CHAT_ROOT_URL=url_for("partfinder_page"),
+            SCRIPT_URL=url_for("embed_script"),
+        )
+
     _domain_key = _store_domain_cache_key()
+    _no_override = bool(session.get("no_override"))
     return render_template(
         "ai_assistant/partfinder.html",
         BASE_URL=BASE_URL,
@@ -632,10 +776,16 @@ def partfinder_page(raw_text=None):
         ACTIVE_SHOP_NAME=(get_shop_display_name() if Config.has_active_shop() else ""),
         SUPPORT_CONTACT_INFO=(Config.get_support_contact() if Config.has_active_shop() else {}),
         SHOP_PUBLIC_URLS=Config.get_public_shop_urls(),
-        SHOP_OVERRIDES=Config.get_shop_overrides(),
+        SHOP_OVERRIDES=({} if _no_override else Config.get_shop_overrides()),
+        NO_OVERRIDE_SHOP=_no_override,
         STORE_THEME=Config.get_store_theme(),
         STORE_DOMAIN_KEY=_domain_key,
         WELCOME_STARTERS=(_WELCOME_STARTERS_CACHE.get(_domain_key) if _domain_key else None),
+        INITIAL_CHAT_STATE=(
+            _mint_tab_chat_state(Config.get_active_shop_key(), no_override=_no_override)
+            if Config.has_active_shop()
+            else None
+        ),
     )
 
 
@@ -4741,7 +4891,18 @@ def _chat_core():
         _model_in_play = (verified_codes or {}).get("model_number") or (
             (memory.get("entities") or {}).get("model_number")
         )
-        if _ai_app and _model_in_play:
+        _part_in_play = (verified_codes or {}).get("part_number") or (
+            (memory.get("entities") or {}).get("part_number")
+        )
+        _code_norms = {
+            _norm_sku(c) for c in (_model_in_play, _part_in_play) if c
+        }
+        if _ai_app and _norm_sku(_ai_app) in _code_norms:
+            logger.info(
+                f"Dropped bogus appliance '{_ai_app}' matching SKU/model code."
+            )
+            extracted["appliance"] = None
+        elif _ai_app and _model_in_play:
             _said = bool(
                 detect_appliance_mention(user_message or "")
                 or re.search(
@@ -7116,12 +7277,16 @@ def welcome_suggestions():
 @app.route("/reset-session", methods=["POST"])
 def reset_session():
     active_shop = Config.get_active_shop_key()
+    keep_no_override = bool(session.get("no_override"))
     prev_welcome = list(session.get("last_welcome_queries") or [])
-    session.clear()
+    for k in _CHAT_STATE_KEYS:
+        session.pop(k, None)
     session["session_id"] = str(uuid.uuid4())
     session["memory"] = copy.deepcopy(DEFAULT_MEMORY)
     if active_shop:
         session["shop_key"] = active_shop
+    if keep_no_override:
+        session["no_override"] = True
     if prev_welcome:
         session["last_welcome_queries"] = prev_welcome[-12:]
     session.modified = True

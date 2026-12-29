@@ -742,6 +742,7 @@
         const DEFAULT_SHOP = {{DEFAULT_SHOP | default ("") | tojson }};
         const SHOP_PUBLIC_URLS = {{SHOP_PUBLIC_URLS | default ({}) | tojson }};
         const SHOP_OVERRIDES = {{SHOP_OVERRIDES | default ({}) | tojson }};
+        const NO_OVERRIDE_SHOP = {{NO_OVERRIDE_SHOP | default (false) | tojson }};
         function resolveShopKey(hint) {
             const raw = String(hint || "").trim().toLowerCase();
             if (!raw) return "";
@@ -963,7 +964,7 @@
 
         let isTyping = false;
         let chatMemory = null;
-        let chatState = null;
+        let chatState = {{ INITIAL_CHAT_STATE | default (None) | tojson }};
         let _pendingFreshSession = false;
         let _resetInFlight = null;
         let selectedModel = "gpt-4o";
@@ -1044,30 +1045,29 @@
         let _welcomeFetchInFlight = null;
 
         function readStoredWelcomeStarters() {
+            if (!STORE_DOMAIN_KEY) return null;
             try {
                 const raw = localStorage.getItem(PF_WELCOME_CACHE_STORAGE);
                 if (!raw) return null;
                 const parsed = JSON.parse(raw);
-                if (
-                    parsed
-                    && parsed.domainKey === STORE_DOMAIN_KEY
-                    && parsed.starters
-                    && Array.isArray(parsed.starters.queries)
-                    && parsed.starters.queries.length
-                ) {
-                    return parsed.starters;
+                if (!parsed || typeof parsed !== "object") return null;
+                const entry = parsed[STORE_DOMAIN_KEY]
+                    || (parsed.domainKey === STORE_DOMAIN_KEY ? parsed.starters : null);
+                if (entry && Array.isArray(entry.queries) && entry.queries.length) {
+                    return entry;
                 }
             } catch (_) { }
             return null;
         }
 
         function writeStoredWelcomeStarters(starters) {
-            if (!starters || !Array.isArray(starters.queries) || !starters.queries.length) return;
+            if (!STORE_DOMAIN_KEY || !starters || !Array.isArray(starters.queries) || !starters.queries.length) return;
             try {
-                localStorage.setItem(
-                    PF_WELCOME_CACHE_STORAGE,
-                    JSON.stringify({domainKey: STORE_DOMAIN_KEY, starters})
-                );
+                const raw = localStorage.getItem(PF_WELCOME_CACHE_STORAGE);
+                const prev = raw ? JSON.parse(raw) : {};
+                const storeMap = (prev && typeof prev === "object" && !("domainKey" in prev)) ? prev : {};
+                storeMap[STORE_DOMAIN_KEY] = starters;
+                localStorage.setItem(PF_WELCOME_CACHE_STORAGE, JSON.stringify(storeMap));
             } catch (_) { }
         }
 
@@ -1131,7 +1131,7 @@
             if (_welcomeFetchInFlight) return _welcomeFetchInFlight;
 
             showTryAskingLoader();
-            const sUrl = `${BASE_URL}/welcome-suggestions?shop=${encodeURIComponent(ACTIVE_SHOP)}`;
+            const sUrl = `${BASE_URL}/welcome-suggestions?shop=${encodeURIComponent(ACTIVE_SHOP)}${NO_OVERRIDE_SHOP ? "&no_override=1" : ""}`;
             _welcomeFetchInFlight = fetch(sUrl, {credentials: "include"})
                 .then(r => r.ok ? r.json().catch(() => null) : null)
                 .then(d => {
@@ -1849,6 +1849,7 @@
                     chat_state: chatState,
                     reset_session: isResetTurn,
                     shop: ACTIVE_SHOP,
+                    no_override: NO_OVERRIDE_SHOP,
                     model: selectedModel,
                     browser_id: getBrowserId(),
                     device_type: getDeviceType()
@@ -2312,6 +2313,7 @@
                     if (brand) qs.set("brand", brand);
                     if (model) qs.set("model", model);
                     if (ACTIVE_SHOP) qs.set("shop", ACTIVE_SHOP);
+                    if (NO_OVERRIDE_SHOP) qs.set("no_override", "1");
                     _aiGuideCache[key] = fetch(`${BASE_URL}/part-guide?${qs.toString()}`, {credentials: "include", signal: _guideAbort.signal})
 
                         .then(async r => {
@@ -4224,7 +4226,8 @@
                                 product_id: productId || variantId,   // fallback
                                 message_id: messageId || null,
                                 event_type: "add_to_cart",
-                                chat_state: chatState
+                                chat_state: chatState,
+                                shop: ACTIVE_SHOP
                             })
                         }).catch(err => console.error("Tracking error:", err));
                     })
@@ -4373,6 +4376,7 @@
                 formData.append("image", file);
                 if (chatState) formData.append("chat_state", chatState);
                 if (ACTIVE_SHOP) formData.append("shop", ACTIVE_SHOP);
+                if (NO_OVERRIDE_SHOP) formData.append("no_override", "1");
                 const response = await fetch(`${BASE_URL}/extract-model-info`, {method: "POST", credentials: "include", body: formData});
                 if (localScanToken !== _activeSessionToken) return;
                 const data = await response.json();
@@ -4466,7 +4470,7 @@
             pendingPageContext = null;
             if (typeof window.pfResetState === "function") window.pfResetState();
             const resetUrl = ACTIVE_SHOP
-                ? `${BASE_URL}/reset-session?shop=${encodeURIComponent(ACTIVE_SHOP)}`
+                ? `${BASE_URL}/reset-session?shop=${encodeURIComponent(ACTIVE_SHOP)}${NO_OVERRIDE_SHOP ? "&no_override=1" : ""}`
                 : `${BASE_URL}/reset-session`;
             const resetPromise = (async () => {
                 try {
@@ -4474,7 +4478,7 @@
                         method: "POST",
                         credentials: "include",
                         headers: {"Content-Type": "application/json"},
-                        body: JSON.stringify({shop: ACTIVE_SHOP || ""})
+                        body: JSON.stringify({shop: ACTIVE_SHOP || "", no_override: NO_OVERRIDE_SHOP})
                     });
                     const resData = await res.json().catch(() => null);
                     if (mySessionToken === _activeSessionToken && res.ok && resData) {
@@ -5240,7 +5244,7 @@
                     fetch(`${BASE_URL}/track-event`, {
                         method: "POST", credentials: "include", keepalive: true,
                         headers: {"Content-Type": "application/json"},
-                        body: JSON.stringify({product_id: p.sku || p.part_number || p.objectID || p.product_id || vid, message_id: null, event_type: "add_to_cart", chat_state: chatState})
+                        body: JSON.stringify({product_id: p.sku || p.part_number || p.objectID || p.product_id || vid, message_id: null, event_type: "add_to_cart", chat_state: chatState, shop: ACTIVE_SHOP})
                     });
                 } catch (_) { }
 

@@ -666,11 +666,36 @@ def _resolve_store_background_url(shop_key: str) -> str:
     clean = re.sub(r"[^a-z0-9_-]+", "", (shop_key or "").strip().lower())
     if not clean or not os.path.isdir(_STORE_BACKGROUND_DIR):
         return ""
-    for ext in (".png", ".jpg", ".jpeg", ".webp"):
+    for ext in (".webp", ".png", ".jpg", ".jpeg"):
         fname = f"{clean}{ext}"
-        if os.path.isfile(os.path.join(_STORE_BACKGROUND_DIR, fname)):
-            return url_for("static", filename=f"background/{fname}")
+        fpath = os.path.join(_STORE_BACKGROUND_DIR, fname)
+        if os.path.isfile(fpath):
+            try:
+                ver = int(os.path.getmtime(fpath))
+            except OSError:
+                ver = 1
+            return url_for("static", filename=f"background/{fname}", v=ver)
     return ""
+
+
+_EMBED_SCRIPT_CACHE: tuple[float, str] | None = None
+
+
+def _load_embed_script() -> str:
+    """Load script.js cleanly so preview renders work even if /script.js is not routed by Apache."""
+    global _EMBED_SCRIPT_CACHE
+    fpath = os.path.join(os.path.dirname(os.path.abspath(__file__)), "script.js")
+    try:
+        mtime = os.path.getmtime(fpath)
+        if _EMBED_SCRIPT_CACHE and _EMBED_SCRIPT_CACHE[0] == mtime:
+            return _EMBED_SCRIPT_CACHE[1]
+        with open(fpath, "r", encoding="utf-8") as fh:
+            code = fh.read()
+        _EMBED_SCRIPT_CACHE = (mtime, code)
+        return code
+    except OSError as exc:
+        logger.warning(f"Could not read script.js: {exc}")
+        return ""
 
 
 def _build_store_launcher_cards() -> list[dict]:
@@ -761,7 +786,7 @@ def partfinder_page(raw_text=None):
             STORES=cards,
             PREVIEW_SHOP=preview_shop,
             CHAT_ROOT_URL=url_for("partfinder_page"),
-            SCRIPT_URL=url_for("embed_script"),
+            EMBED_SCRIPT_CODE=(_load_embed_script() if preview_shop else ""),
         )
 
     _domain_key = _store_domain_cache_key()

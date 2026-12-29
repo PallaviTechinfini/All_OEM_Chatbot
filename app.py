@@ -38,7 +38,6 @@ from flask import (
     jsonify,
     render_template,
     request,
-    send_from_directory,
     session,
     Response,
     stream_with_context,
@@ -678,26 +677,6 @@ def _resolve_store_background_url(shop_key: str) -> str:
     return ""
 
 
-_EMBED_SCRIPT_CACHE: tuple[float, str] | None = None
-
-
-def _load_embed_script() -> str:
-    """Load script.js cleanly so preview renders work even if /script.js is not routed by Apache."""
-    global _EMBED_SCRIPT_CACHE
-    fpath = os.path.join(os.path.dirname(os.path.abspath(__file__)), "script.js")
-    try:
-        mtime = os.path.getmtime(fpath)
-        if _EMBED_SCRIPT_CACHE and _EMBED_SCRIPT_CACHE[0] == mtime:
-            return _EMBED_SCRIPT_CACHE[1]
-        with open(fpath, "r", encoding="utf-8") as fh:
-            code = fh.read()
-        _EMBED_SCRIPT_CACHE = (mtime, code)
-        return code
-    except OSError as exc:
-        logger.warning(f"Could not read script.js: {exc}")
-        return ""
-
-
 def _build_store_launcher_cards() -> list[dict]:
     """Build metadata for the 4-store local storefront preview UI."""
     overrides = Config.get_shop_overrides()
@@ -721,16 +700,6 @@ def _build_store_launcher_cards() -> list[dict]:
             }
         )
     return cards
-
-
-@app.route("/script.js")
-def embed_script():
-    """Serve the storefront launcher script for local preview without affecting live embeds."""
-    return send_from_directory(
-        os.path.dirname(os.path.abspath(__file__)),
-        "script.js",
-        mimetype="application/javascript",
-    )
 
 
 @app.route("/")
@@ -786,7 +755,6 @@ def partfinder_page(raw_text=None):
             STORES=cards,
             PREVIEW_SHOP=preview_shop,
             CHAT_ROOT_URL=url_for("partfinder_page"),
-            EMBED_SCRIPT_CODE=(_load_embed_script() if preview_shop else ""),
         )
 
     _domain_key = _store_domain_cache_key()

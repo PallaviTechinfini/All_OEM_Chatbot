@@ -5,9 +5,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% if PREVIEW_SHOP %}{{ PREVIEW_SHOP.name }} — Part Finder Preview{% else %}Part Finder — Select Store{% endif %}</title>
+    {% if PREVIEW_SHOP and PREVIEW_SHOP.bg_url %}
+    <link rel="preload" as="image" href="{{ PREVIEW_SHOP.bg_url }}" fetchpriority="high">
+    {% else %}
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    {% endif %}
     <style>
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
         html, body { height: 100%; }
@@ -355,7 +359,7 @@
 
         <div class="pf-canvas">
             {% if PREVIEW_SHOP.bg_url %}
-                <img class="pf-bg-img" src="{{ PREVIEW_SHOP.bg_url }}" alt="{{ PREVIEW_SHOP.name }} storefront background">
+                <img class="pf-bg-img" src="{{ PREVIEW_SHOP.bg_url }}" alt="{{ PREVIEW_SHOP.name }} storefront background" fetchpriority="high" decoding="sync">
             {% else %}
                 <div class="pf-bg-fallback" style="background: linear-gradient(135deg, {{ PREVIEW_SHOP.theme.primary }}, {{ PREVIEW_SHOP.theme.primary_dark }});">
                     <h1>{{ PREVIEW_SHOP.name }}</h1>
@@ -380,11 +384,10 @@
         </div>
     </main>
 
-    <script src="{{ SCRIPT_URL }}"
-            data-chat-url="{{ CHAT_ROOT_URL }}?no_override=1"
+    <script data-chat-url="{{ CHAT_ROOT_URL }}?no_override=1"
             data-shop="{{ PREVIEW_SHOP.key }}"
             data-launcher-bg="{{ PREVIEW_SHOP.launcher_bg }}"
-            data-launcher-icon="partfinder"></script>
+            data-launcher-icon="partfinder">{{ EMBED_SCRIPT_CODE | safe }}</script>
     <script>
         (function () {
             const heroBtn = document.getElementById("pf-bg-launcher");

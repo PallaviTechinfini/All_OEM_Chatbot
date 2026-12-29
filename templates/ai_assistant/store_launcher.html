@@ -339,11 +339,6 @@
             background: var(--pf-sec, #CA1C00);
             box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
         }
-
-        /* Keep script.js's bottom-right toggle hidden in preview mode; header × closes the chat */
-        #pf-chat-toggle {
-            display: none !important;
-        }
     </style>
 </head>
 
@@ -384,19 +379,102 @@
         </div>
     </main>
 
-    <script data-chat-url="{{ CHAT_ROOT_URL }}?no_override=1"
-            data-shop="{{ PREVIEW_SHOP.key }}"
-            data-launcher-bg="{{ PREVIEW_SHOP.launcher_bg }}"
-            data-launcher-icon="partfinder">{{ EMBED_SCRIPT_CODE | safe }}</script>
     <script>
         (function () {
-            const heroBtn = document.getElementById("pf-bg-launcher");
-            if (heroBtn) {
-                heroBtn.addEventListener("click", function () {
-                    const toggleBtn = document.getElementById("pf-chat-toggle");
-                    if (toggleBtn) toggleBtn.click();
-                });
+            const btn = document.getElementById("pf-bg-launcher");
+            if (!btn) return;
+
+            const parsedUrl = new URL({{ (CHAT_ROOT_URL ~ "?no_override=1&shop=" ~ PREVIEW_SHOP.key) | tojson }}, window.location.href);
+            const chatUrl = parsedUrl.toString();
+            const chatOrigin = parsedUrl.origin;
+
+            let frame = null;
+            let isOpen = false;
+            let partsOpen = false;
+            let savedOverflow = null;
+
+            function sendHostMode() {
+                if (frame && frame.contentWindow) {
+                    const mobile = window.innerWidth <= 1024;
+                    frame.contentWindow.postMessage(
+                        { source: "partfinder", type: "host_mode", desktop: !mobile },
+                        chatOrigin
+                    );
+                }
             }
+
+            function layout() {
+                if (!frame) return;
+                const base =
+                    "position:fixed;border:0;z-index:2147483001;background:transparent;display:" +
+                    (isOpen ? "block" : "none") +
+                    ";";
+                const mobile = window.innerWidth <= 1024;
+
+                if (mobile) {
+                    frame.style.cssText = base + "inset:0;width:100%;height:100%;";
+                } else {
+                    frame.style.cssText =
+                        base +
+                        "right:20px;bottom:90px;" +
+                        "width:" +
+                        (partsOpen ? "1120px" : "560px") +
+                        ";max-width:calc(100vw - 40px);" +
+                        "height:min(876px, calc(100vh - 110px));";
+                }
+
+                if (isOpen && mobile) {
+                    if (savedOverflow === null) savedOverflow = document.body.style.overflow;
+                    document.body.style.overflow = "hidden";
+                } else if (savedOverflow !== null) {
+                    document.body.style.overflow = savedOverflow;
+                    savedOverflow = null;
+                }
+
+                btn.setAttribute("aria-expanded", String(isOpen));
+                sendHostMode();
+            }
+
+            btn.addEventListener("click", function () {
+                isOpen = !isOpen;
+                const reopening = isOpen && !!frame;
+
+                if (isOpen && !frame) {
+                    frame = document.createElement("iframe");
+                    const u = new URL(chatUrl);
+                    u.searchParams.set("desktop", window.innerWidth <= 1024 ? "0" : "1");
+                    frame.src = u.toString();
+                    frame.title = "Part Finder chat";
+                    frame.allow = "clipboard-write; camera";
+                    frame.addEventListener("load", sendHostMode);
+                    document.body.appendChild(frame);
+                }
+
+                layout();
+
+                if (reopening && frame.contentWindow) {
+                    frame.contentWindow.postMessage(
+                        { source: "partfinder", type: "open" },
+                        chatOrigin
+                    );
+                }
+            });
+
+            window.addEventListener("resize", layout);
+
+            window.addEventListener("message", function (e) {
+                if (e.origin !== chatOrigin || !frame || e.source !== frame.contentWindow) return;
+                const d = e.data;
+                if (!d || d.source !== "partfinder") return;
+
+                if (d.type === "close") {
+                    isOpen = false;
+                    layout();
+                } else if (d.type === "resize") {
+                    partsOpen = d.parts === "open";
+                    layout();
+                }
+            });
         })();
     </script>
 {% else %}

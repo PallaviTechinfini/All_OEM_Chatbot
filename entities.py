@@ -677,6 +677,16 @@ def detect_appliance_mention(message: str) -> str | None:
     return None
 
 
+_SHORT_NON_CODE_TOKENS = {
+    "1ST", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH", "9TH",
+    "2D", "3D", "4K", "8K", "10K", "HD", "4G", "5G", "AC", "DC",
+    "TV", "CD", "PC", "DVD", "USB", "LED", "LCD", "OK", "NO",
+    "12V", "24V", "110V", "120V", "220V", "240V",
+    "5W", "10W", "15W", "20W", "25W", "50W", "60W", "100W",
+    "50HZ", "60HZ", "24H", "48H",
+}
+
+
 def detect_alphanumeric_codes(user_message: str, awaiting_model: bool = False) -> dict:
     """
     Regex-based detection of potential part/model codes.
@@ -684,7 +694,7 @@ def detect_alphanumeric_codes(user_message: str, awaiting_model: bool = False) -
     When the message holds 2+ codes, they are also returned in order under
     "candidates" so verify_with_algolia can classify each one.
     """
-    matches = list(re.finditer(r"\b[A-Za-z0-9\-\/]{5,}\b", user_message))
+    matches = list(re.finditer(r"\b[A-Za-z0-9\-\/]{2,}\b", user_message))
     detected: dict = {"model_number": None, "part_number": None}
     candidates: list = []
 
@@ -705,6 +715,7 @@ def detect_alphanumeric_codes(user_message: str, awaiting_model: bool = False) -
         prefix_text = user_message[: m.start()].strip().lower()
         has_digits = any(c.isdigit() for c in word)
         has_alpha = any(c.isalpha() for c in word)
+        has_upper = any(c.isupper() for c in word)
 
         # Context indicators in the text immediately before the word
         is_labeled_part = bool(
@@ -719,6 +730,16 @@ def detect_alphanumeric_codes(user_message: str, awaiting_model: bool = False) -
                 prefix_text,
             )
         )
+
+        # Short 2-4 char tokens (e.g. Sony '2MH', '6W', '5M7', 'Y470') are accepted
+        # only when labeled OR when they have digits + uppercase letters and aren't
+        # common electrical ratings/resolutions/ordinals (4K, 12V, 2nd, etc.).
+        if len(word) < 5:
+            if word.upper() in _SHORT_NON_CODE_TOKENS:
+                continue
+            if not (is_labeled_part or is_labeled_model):
+                if not (has_digits and has_upper):
+                    continue
 
         # A label ("part ...", "model ...") only makes the next word a code when the
         # word itself looks like a code. Plain words such as "compatible" or
@@ -740,16 +761,22 @@ def detect_alphanumeric_codes(user_message: str, awaiting_model: bool = False) -
         elif has_digits and has_alpha:
             detected["model_number"] = word
             candidates.append(word)
-        elif word.isdigit() and len(word) >= 6:
+        elif (word.isdigit() and len(word) >= 6) or (
+            "-" in word
+            and sum(c.isdigit() for c in word) >= 6
+            and re.fullmatch(r"\d+(?:-\d+)+", word)
+        ):
             detected["part_number"] = word
             candidates.append(word)
 
     # Bot just asked for the model number and the whole reply is one code-like
-    # token with no digits (e.g. "REFUS/SVC"): still try it as a model.
+    # token with no digits (e.g. "REFUS/SVC", "OA"): still try it as a model.
     if awaiting_model and not detected["model_number"] and not detected["part_number"]:
         _msg = user_message.strip()
-        if re.fullmatch(r"[A-Za-z0-9\-\/]{5,30}", _msg) and (
-            _msg.isupper() or "/" in _msg or "-" in _msg
+        if (
+            re.fullmatch(r"[A-Za-z0-9\-\/]{2,30}", _msg)
+            and _msg.upper() not in _SHORT_NON_CODE_TOKENS
+            and (_msg.isupper() or "/" in _msg or "-" in _msg)
         ):
             detected["model_number"] = _msg
             candidates.append(_msg)
@@ -1074,17 +1101,27 @@ def filter_parts_by_appliance(appliance: str | None, parts: list[str]) -> list[s
     return compatible
 
 
-def infer_awaiting_field(entities: dict) -> str | None:
+def infer_awaiting_field(
+    entities: dict, question_text: str | None = None
+) -> str | None:
     """
     Best-effort guess at which single entities field the app's last
-    question was trying to fill, mirroring product_search_ai's own
-    PRIORITY RULES (see ai_services.py's product_search_ai prompt).
-
-    This is context to HAND TO THE AI extractor on the next turn — e.g.
-    "the app is waiting for part_type, and here's what it offered" — so a
-    short/ambiguous reply like "basket" can be interpreted correctly. It is
-    never used on its own to silently assign a raw message to a field.
+    question was trying to fill, preferring explicit cues in `question_text`
+    before falling back to priority-rule inference on `entities`.
     """
+    q = str(question_text or "").strip().lower()
+    if q:
+        if re.search(r"\bmodel\s*(?:number|no\.?|#)?\b", q):
+            return "model_number"
+        if re.search(r"\bpart\s*(?:number|no\.?|#)\b", q):
+            return "part_number"
+        if re.search(r"\b(?:which|what)\s+part(?:\s+type)?\b|\bpart\s+type\b", q):
+            return "part_type"
+        if re.search(r"\b(?:which|what)\s+brand\b|\bbrand\b", q) and "model" not in q:
+            return "brand"
+        if re.search(r"\b(?:which|what)\s+(?:type\s+of\s+)?appliance\b", q):
+            return "appliance"
+
     if entities.get("part_number"):
         return None
     model_known = bool(entities.get("model_number"))
@@ -1217,7 +1254,10 @@ def track_pending_question(memory: dict, suggestions: list | None) -> dict:
     else:
         memory["pending_question"] = None
         memory["pending_options"] = []
-    memory["awaiting_field"] = infer_awaiting_field(memory.get("entities") or {})
+    memory["awaiting_field"] = infer_awaiting_field(
+        memory.get("entities") or {},
+        question_text=memory.get("pending_question"),
+    )
     return memory
 
 

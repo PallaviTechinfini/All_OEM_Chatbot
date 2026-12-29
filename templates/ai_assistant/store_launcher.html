@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% if PREVIEW_SHOP %}{{ PREVIEW_SHOP.name }} — Part Finder Preview{% else %}Part Finder — Select Store{% endif %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body { height: 100%; }
+        body {
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            color: #0f172a;
+            background: #f8fafc;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* ── Store Chooser Landing (Clean & Normal) ────────────── */
+        .pf-pick-wrap {
+            min-height: 100vh;
+            background: #f8fafc;
+            display: flex;
+            flex-direction: column;
+        }
+        .pf-pick-top {
+            background: #ffffff;
+            border-bottom: 1px solid #e2e8f0;
+            padding: 16px 28px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+        .pf-brand-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .pf-brand-badge {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: #1360C5;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 3px 10px rgba(19, 96, 197, 0.22);
+        }
+        .pf-brand-row h1 {
+            font-size: 17px;
+            font-weight: 700;
+            line-height: 1.2;
+        }
+        .pf-brand-row p {
+            font-size: 12.5px;
+            color: #64748b;
+            margin-top: 2px;
+        }
+
+        .pf-pick-main {
+            max-width: 1060px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 36px 24px 52px;
+        }
+        .pf-pick-head {
+            margin-bottom: 24px;
+        }
+        .pf-pick-head h2 {
+            font-size: 24px;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+        }
+        .pf-pick-head p {
+            color: #475569;
+            font-size: 14.5px;
+            margin-top: 6px;
+        }
+
+        .pf-store-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 20px;
+        }
+        @media (max-width: 760px) {
+            .pf-store-grid { grid-template-columns: 1fr; }
+        }
+
+        .pf-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+            transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+            display: flex;
+            flex-direction: column;
+        }
+        .pf-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 26px -10px rgba(15, 23, 42, 0.14);
+            border-color: #cbd5e1;
+        }
+        .pf-card-stripe {
+            height: 6px;
+            width: 100%;
+        }
+
+        .pf-card-body {
+            padding: 20px 22px 22px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            flex: 1;
+        }
+        .pf-card-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .pf-card-id {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+        }
+        .pf-card-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            color: #fff;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.15);
+        }
+        .pf-card-name {
+            font-size: 18px;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .pf-card-domain {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            color: #64748b;
+            margin-top: 2px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .pf-status-pill {
+            font-size: 11px;
+            font-weight: 600;
+            padding: 4px 10px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+        .pf-status-pill.ok { background: #dcfce7; color: #166534; }
+        .pf-status-pill.warn { background: #fef3c7; color: #92400e; }
+
+        .pf-meta-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .pf-swatches {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 11.5px;
+            color: #475569;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .pf-swatch {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            padding: 3px 8px;
+            border-radius: 6px;
+        }
+        .pf-swatch-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .pf-override-tag {
+            font-size: 11px;
+            font-weight: 600;
+            color: #4338ca;
+            background: #eef2ff;
+            border: 1px solid #c7d2fe;
+            padding: 3px 8px;
+            border-radius: 6px;
+        }
+
+        .pf-card-actions {
+            margin-top: auto;
+            padding-top: 4px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .pf-btn-primary {
+            flex: 1;
+            text-decoration: none;
+            text-align: center;
+            color: #fff;
+            font-size: 13.5px;
+            font-weight: 600;
+            padding: 10px 14px;
+            border-radius: 10px;
+            transition: filter .15s;
+        }
+        .pf-btn-primary:hover { filter: brightness(0.92); }
+        .pf-btn-ghost {
+            text-decoration: none;
+            color: #334155;
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            font-size: 12.5px;
+            font-weight: 600;
+            padding: 10px 12px;
+            border-radius: 10px;
+            white-space: nowrap;
+        }
+        .pf-btn-ghost:hover { background: #f1f5f9; }
+
+        /* ── Storefront Background Simulation Mode ─────────────── */
+        .pf-stage {
+            min-height: 100vh;
+            background: #ffffff;
+            overflow-x: hidden;
+        }
+        .pf-canvas {
+            position: relative;
+            width: 100%;
+            background: #ffffff;
+        }
+        .pf-bg-img {
+            width: 100%;
+            height: auto;
+            display: block;
+            user-select: none;
+        }
+        .pf-bg-fallback {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 10px;
+            color: #fff;
+            padding: 24px;
+            text-align: center;
+        }
+
+        /* Cross exit button on the storefront background image */
+        .pf-exit-btn {
+            position: fixed;
+            top: 14px;
+            left: 14px;
+            z-index: 2147482950;
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            background: rgba(15, 23, 42, 0.82);
+            backdrop-filter: blur(8px);
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-decoration: none;
+            transition: transform .15s ease, background .15s ease;
+        }
+        .pf-exit-btn:hover {
+            transform: scale(1.06);
+            background: rgba(15, 23, 42, 0.96);
+        }
+
+        /* Store-themed Part Finder pill positioned right on the storefront image */
+        .pf-bg-launcher {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            z-index: 2147482940;
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            padding: 11px 22px;
+            border-radius: 999px;
+            border: 2px solid var(--pf-sec, #CA1C00);
+            background: var(--pf-pri, #1360C5);
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 700;
+            letter-spacing: 0.01em;
+            cursor: pointer;
+            white-space: nowrap;
+            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+            transition: transform .16s ease, box-shadow .16s ease, filter .16s ease;
+        }
+        .pf-bg-launcher:hover {
+            transform: translate(-50%, -50%) scale(1.04);
+            box-shadow: 0 14px 30px rgba(0, 0, 0, 0.4);
+            filter: brightness(1.06);
+        }
+        .pf-bg-launcher__ic {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: var(--pf-sec, #CA1C00);
+            color: #ffffff;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .pf-bg-launcher__dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--pf-sec, #CA1C00);
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+        }
+
+        /* Keep script.js's bottom-right toggle hidden in preview mode; header × closes the chat */
+        #pf-chat-toggle {
+            display: none !important;
+        }
+    </style>
+</head>
+
+<body>
+{% if PREVIEW_SHOP %}
+    <main class="pf-stage">
+        <a class="pf-exit-btn" href="{{ CHAT_ROOT_URL }}" title="Back to store list" aria-label="Exit storefront preview">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"
+                 fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+            </svg>
+        </a>
+
+        <div class="pf-canvas">
+            {% if PREVIEW_SHOP.bg_url %}
+                <img class="pf-bg-img" src="{{ PREVIEW_SHOP.bg_url }}" alt="{{ PREVIEW_SHOP.name }} storefront background">
+            {% else %}
+                <div class="pf-bg-fallback" style="background: linear-gradient(135deg, {{ PREVIEW_SHOP.theme.primary }}, {{ PREVIEW_SHOP.theme.primary_dark }});">
+                    <h1>{{ PREVIEW_SHOP.name }}</h1>
+                    <p>{{ PREVIEW_SHOP.store }}</p>
+                </div>
+            {% endif %}
+
+            <button type="button"
+                    class="pf-bg-launcher"
+                    id="pf-bg-launcher"
+                    aria-label="Open {{ PREVIEW_SHOP.short_name }} Part Finder"
+                    style="{{ PREVIEW_SHOP.launcher_pos }} --pf-pri: {{ PREVIEW_SHOP.theme.primary }}; --pf-sec: {{ PREVIEW_SHOP.theme.accent }};">
+                <span class="pf-bg-launcher__ic" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24"
+                         fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+                    </svg>
+                </span>
+                <span>Part Finder</span>
+                <span class="pf-bg-launcher__dot" aria-hidden="true"></span>
+            </button>
+        </div>
+    </main>
+
+    <script src="{{ SCRIPT_URL }}"
+            data-chat-url="{{ CHAT_ROOT_URL }}?no_override=1"
+            data-shop="{{ PREVIEW_SHOP.key }}"
+            data-launcher-bg="{{ PREVIEW_SHOP.launcher_bg }}"
+            data-launcher-icon="partfinder"></script>
+    <script>
+        (function () {
+            const heroBtn = document.getElementById("pf-bg-launcher");
+            if (heroBtn) {
+                heroBtn.addEventListener("click", function () {
+                    const toggleBtn = document.getElementById("pf-chat-toggle");
+                    if (toggleBtn) toggleBtn.click();
+                });
+            }
+        })();
+    </script>
+{% else %}
+    <div class="pf-pick-wrap">
+        <header class="pf-pick-top">
+            <div class="pf-brand-row">
+                <div class="pf-brand-badge" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"
+                         fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1>Part Finder &mdash; Storefront Preview</h1>
+                    <p>Choose a store to preview its website experience and test the assistant</p>
+                </div>
+            </div>
+        </header>
+
+        <main class="pf-pick-main">
+            <div class="pf-pick-head">
+                <h2>Choose a Store</h2>
+                <p>Select any store below to preview how Part Finder looks and works on that storefront.</p>
+            </div>
+
+            <div class="pf-store-grid">
+                {% for s in STORES %}
+                <article class="pf-card">
+                    <div class="pf-card-stripe" style="background: linear-gradient(90deg, {{ s.theme.primary }}, {{ s.theme.accent }});"></div>
+
+                    <div class="pf-card-body">
+                        <div class="pf-card-top">
+                            <div class="pf-card-id">
+                                <span class="pf-card-icon" style="background: {{ s.theme.primary }}; border: 2px solid {{ s.theme.accent }};">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"
+                                         fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+                                    </svg>
+                                </span>
+                                <div style="min-width:0;">
+                                    <div class="pf-card-name">{{ s.name }}</div>
+                                    <div class="pf-card-domain">{{ s.store or s.key }}</div>
+                                </div>
+                            </div>
+                            <span class="pf-status-pill {% if s.has_creds %}ok{% else %}warn{% endif %}">
+                                {% if s.has_creds %}Connected{% else %}No Token{% endif %}
+                            </span>
+                        </div>
+
+                        <div class="pf-meta-row">
+                            <div class="pf-swatches">
+                                <span class="pf-swatch"><i class="pf-swatch-dot" style="background: {{ s.theme.primary }};"></i>{{ s.theme.primary }}</span>
+                                <span class="pf-swatch"><i class="pf-swatch-dot" style="background: {{ s.theme.accent }};"></i>{{ s.theme.accent }}</span>
+                            </div>
+                            {% if s.override_target %}
+                                <span class="pf-override-tag">Live site &rarr; {{ s.override_target }}</span>
+                            {% endif %}
+                        </div>
+
+                        <div class="pf-card-actions">
+                            <a class="pf-btn-primary" href="{{ CHAT_ROOT_URL }}?preview={{ s.key }}" style="background: {{ s.theme.primary }};">
+                                Open Storefront &rarr;
+                            </a>
+                            <a class="pf-btn-ghost" href="{{ CHAT_ROOT_URL }}?shop={{ s.key }}&no_override=1">
+                                Direct Chat
+                            </a>
+                        </div>
+                    </div>
+                </article>
+                {% endfor %}
+            </div>
+        </main>
+    </div>
+{% endif %}
+</body>
+</html>

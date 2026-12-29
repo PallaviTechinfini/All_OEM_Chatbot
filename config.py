@@ -366,9 +366,9 @@ class Config:
         return matched
 
     @classmethod
-    def set_active_shop(cls, shop_hint: str | None) -> str:
+    def set_active_shop(cls, shop_hint: str | None, apply_override: bool = True) -> str:
         """Bind the active Shopify store key for the current request/context (or '')."""
-        key = cls.resolve_shop_key(shop_hint)
+        key = cls.resolve_shop_key(shop_hint, apply_override=apply_override)
         _active_shopify_store_var.set(key)
         return key
 
@@ -444,9 +444,15 @@ class Config:
         }
 
     @classmethod
-    def get_store_theme(cls, shop_hint: str | None = None) -> dict[str, str | bool]:
+    def get_store_theme(
+        cls, shop_hint: str | None = None, apply_override: bool = True
+    ) -> dict[str, str | bool]:
         """Resolve UI theme tokens for the active/hinted store (or default theme)."""
-        key = cls.resolve_shop_key(shop_hint) if shop_hint else cls.get_active_shop_key()
+        key = (
+            cls.resolve_shop_key(shop_hint, apply_override=apply_override)
+            if shop_hint
+            else cls.get_active_shop_key()
+        )
         cfg = cls.SHOPIFY_STORES.get(key) if key else None
         raw_theme = (cfg or {}).get("theme") or {}
         return _build_theme_tokens(

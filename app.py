@@ -70,7 +70,9 @@ from shopify_service import (
     get_part_page_info,
     get_shop_display_name,
     get_store_catalog_snapshot,
-    store_sells_appliance,
+    get_cached_store_appliance,
+    set_cached_store_appliance,
+    search_store_category_evidence,
     is_code_verified_in_catalog,
     _norm_sku,
     check_part_model_compatibility,
@@ -117,6 +119,8 @@ from ai_services import (
     suggest_other_parts,
     generate_store_starter_queries,
     out_of_scope_store_reply,
+    plan_store_category_search,
+    verify_store_category_match,
     unverified_model_reply,
     match_part_request,
     disambiguate_model_or_part,
@@ -195,7 +199,7 @@ app.config.update(
 
 db.init_db()  # create tables on startup if they don't exist
 _CORS_ORIGINS = [
-    "https://8aaa-150-129-146-122.ngrok-free.app",
+    "https://3cf0-150-129-146-122.ngrok-free.app",
     "http://127.0.0.1:5000",
     "http://localhost:5000",
     "http://127.0.0.1:4040",
@@ -646,12 +650,6 @@ def _build_welcome_starters(
 _STORE_BACKGROUND_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "static", "background"
 )
-_STORE_PREVIEW_LABELS = {
-    "spark": ("Spark Store", "Spark"),
-    "minal": ("Minal Test Store", "Minal"),
-    "sony": ("Sony Parts", "Sony"),
-    "lenovo": ("LenovoPart", "Lenovo"),
-}
 _STORE_LAUNCHER_POS = {
     "spark": "left:50%;top:88.8%;",
     "minal": "left:50%;top:96.2%;",
@@ -678,11 +676,12 @@ def _resolve_store_background_url(shop_key: str) -> str:
 
 
 def _build_store_launcher_cards() -> list[dict]:
-    """Build metadata for the 4-store local storefront preview UI."""
+    """Build metadata for the storefront preview UI from Config/env store definitions."""
     overrides = Config.get_shop_overrides()
     cards: list[dict] = []
     for key, cfg in Config.SHOPIFY_STORES.items():
-        name, short_name = _STORE_PREVIEW_LABELS.get(key, (key.title(), key.title()))
+        name = (cfg.get("display_name") or key.title()).strip()
+        short_name = (cfg.get("short_name") or name.split()[0]).strip()
         theme = Config.get_store_theme(key, apply_override=False)
         cards.append(
             {
@@ -767,6 +766,7 @@ def partfinder_page(raw_text=None):
         page_context=page_context,
         DEFAULT_SHOP=Config.get_active_shop_key(),
         ACTIVE_SHOP_NAME=(get_shop_display_name() if Config.has_active_shop() else ""),
+        SINGLE_STORE_BRAND=(Config.get_store_brand_label() if Config.has_active_shop() else ""),
         SUPPORT_CONTACT_INFO=(Config.get_support_contact() if Config.has_active_shop() else {}),
         SHOP_PUBLIC_URLS=Config.get_public_shop_urls(),
         SHOP_OVERRIDES=({} if _no_override else Config.get_shop_overrides()),
@@ -2362,12 +2362,126 @@ def _apply_single_store_brand(memory: dict) -> None:
 
 
 def _store_appliance_options() -> list[str]:
-    key = Config.get_active_shop_key()
-    if key == "sony":
-        return ["TV", "Audio", "Camera", "Laptop", "Gaming", "Other"]
-    if key == "lenovo":
-        return ["Laptop", "Desktop", "Monitor", "Tablet", "Chromebook", "Other"]
+    """Dynamically extract store appliance/category options from its Shopify catalog."""
+    if Config.has_active_shop():
+        try:
+            snap = get_store_catalog_snapshot()
+        except Exception:
+            snap = {}
+        raw_cats = list((snap or {}).get("collections") or []) + list(
+            (snap or {}).get("appliances") or []
+        )
+        cleaned: list[str] = []
+        seen_low: set[str] = set()
+        for c in raw_cats:
+            val = str(c or "").strip()
+            low = val.lower()
+            if not val or low in ("part", "parts", "other", "all", "nla") or low in seen_low:
+                continue
+            seen_low.add(low)
+            cleaned.append(val)
+            if len(cleaned) >= 5:
+                break
+        if cleaned:
+            cleaned.append("Other")
+            return cleaned
     return list(NO_MODEL_APPLIANCE_OPTIONS)
+
+
+def _match_store_category_in_message(user_message: str) -> str | None:
+    """Match a dynamic store category/collection (e.g. 'Accessories', 'OLED TVs') in user text."""
+    if not Config.has_active_shop():
+        return None
+    msg = re.sub(
+        r"^(?:for|about|in|on|with|my|the|a|an)\s+",
+        "",
+        (user_message or "").strip(),
+        flags=re.IGNORECASE,
+    )
+    msg_clean = re.sub(r"[^\w\s\-/]+", " ", msg).strip().lower()
+    if not msg_clean or len(msg_clean) < 2:
+        return None
+    if re.search(r"\b(don'?t\s+know|not\s+sure|no\s+idea|unknown|other|skip)\b", msg_clean):
+        return None
+    try:
+        snap = get_store_catalog_snapshot() or {}
+    except Exception:
+        return None
+    raw_cats = list(snap.get("collections") or []) + list(snap.get("appliances") or [])
+    for c in raw_cats:
+        val = str(c or "").strip()
+        low = val.lower()
+        if not val or low in ("part", "parts", "other", "all", "nla"):
+            continue
+        if msg_clean == low or msg_clean.rstrip("s") == low.rstrip("s"):
+            return val
+    for c in raw_cats:
+        val = str(c or "").strip()
+        low = val.lower()
+        if not val or low in ("part", "parts", "other", "all", "nla") or len(low) < 4:
+            continue
+        if re.search(rf"\b{re.escape(low)}\b", msg_clean):
+            return val
+    return None
+
+
+def _check_store_category_dynamic(
+    requested_app: str,
+    user_message: str,
+    *,
+    symptom: str = "",
+    session_id: str | None = None,
+    model: str = "gpt-4o-mini",
+) -> str:
+    """Classify `requested_app` against the active store's Shopify collections +
+    product title search + AI verification: returns 'appliance', 'part_only', or 'not_sold'."""
+    raw = str(requested_app or "").split("|")[0].strip().lower()
+    if not raw or not Config.has_active_shop():
+        return "appliance"
+
+    sym_norm = re.sub(r"\s+", " ", str(symptom or "").strip().lower())
+    cache_key = f"{raw}|{sym_norm[:40]}"
+    cached = get_cached_store_appliance(cache_key)
+    if cached in ("appliance", "part_only", "not_sold"):
+        return str(cached)
+
+    snap = get_store_catalog_snapshot()
+    store_collections = list(snap.get("collections") or [])
+    snapshot_cats = list(snap.get("appliances") or []) + list(snap.get("part_types") or [])
+    store_name = get_shop_display_name() or snap.get("store_name") or Config.get_active_shop_key()
+
+    plan = plan_store_category_search(
+        user_message,
+        raw,
+        store_name=store_name,
+        store_collections=store_collections,
+        snapshot_categories=snapshot_cats,
+        session_id=session_id,
+        model=model,
+    )
+    if plan.get("direct_match"):
+        set_cached_store_appliance(cache_key, "appliance")
+        return "appliance"
+
+    search_terms = list(plan.get("search_terms") or [raw])
+    hits = search_store_category_evidence(search_terms, limit=12)
+    if hits is None:
+        return "appliance"  # fail open on transient Shopify outage
+    if not hits:
+        set_cached_store_appliance(cache_key, "not_sold")
+        return "not_sold"
+
+    role = verify_store_category_match(
+        user_message,
+        raw,
+        store_name=store_name,
+        store_collections=store_collections,
+        matched_products=hits,
+        session_id=session_id,
+        model=model,
+    )
+    set_cached_store_appliance(cache_key, role)
+    return role
 
 
 def reset_if_model_brand_differs(
@@ -3661,14 +3775,21 @@ def _chat_core():
                 sample_models = get_sample_model_numbers(
                     appliance=_ents_current.get("appliance"),
                     brand=_ents_current.get("brand"),
+                    part_types=chosen_pts,
+                    user_message=user_message,
+                )
+                _m_suffix = (
+                    ["Where to find my model number?", "Other"]
+                    if _ents_current.get("appliance")
+                    else ["Other"]
                 )
                 _suggs = [
                     {
                         "question": f"What is your {_app_txt} model number?",
                         "options": (
-                            sample_models + ["Where to find my model number?", "Other"]
+                            sample_models + _m_suffix
                             if sample_models
-                            else ["Other"]
+                            else _m_suffix
                         ),
                     }
                 ]
@@ -3909,6 +4030,70 @@ def _chat_core():
             logger.info(
                 f"Explicit entity change request handled: field={change_res.get('field')}"
             )
+            _sb_key = Config.get_store_brand() if Config.has_active_shop() else ""
+            _sb_label = Config.get_store_brand_label() if Config.has_active_shop() else ""
+            if _sb_key and change_res.get("field") == "all":
+                _apply_single_store_brand(memory)
+                change_res["entities"] = memory["entities"]
+                _reset_cats = _store_appliance_options()
+                if _reset_cats:
+                    change_res["suggestions"] = [
+                        {
+                            "question": f"What {_sb_label} product or appliance are you working with?",
+                            "options": _reset_cats,
+                        }
+                    ]
+            elif _sb_key and change_res.get("field") == "brand":
+                # Single-brand store: lock brand to the configured store brand and explain warmly.
+                _req_other_brand = validate_brand(user_message) or ""
+                if _req_other_brand and _sb_key in _req_other_brand.lower():
+                    _req_other_brand = ""
+                memory["entities"]["brand"] = _sb_key
+                memory["brand_from_store"] = _sb_key
+                _snap = get_store_catalog_snapshot()
+                _store_name = get_shop_display_name() or _snap.get("store_name") or _sb_label
+                if _req_other_brand:
+                    _br_reply = out_of_scope_store_reply(
+                        user_message,
+                        store_name=_store_name,
+                        store_brand=_sb_key,
+                        requested_brand=_req_other_brand,
+                        requested_appliance="",
+                        snapshot=_snap,
+                        session_id=session_id,
+                        model=selected_model,
+                    )
+                    _br_sugs = (
+                        [{"question": _br_reply["question"], "options": _br_reply["options"]}]
+                        if _br_reply.get("options")
+                        else []
+                    )
+                    _br_text = _br_reply["message"]
+                else:
+                    _br_cats = _store_appliance_options()
+                    _br_text = short_reply(
+                        "The shopper asked to change the brand on a single-brand store. "
+                        "Explain warmly that this store exclusively supports that store's brand, "
+                        "and invite them to share their model number, part number, or product type.",
+                        {"store_brand": _sb_label, "store_name": _store_name},
+                        session_id=session_id,
+                        fallback=f"This assistant is dedicated exclusively to **{_sb_label}** products and parts. Share your {_sb_label} model number, part number, or what part you need and I'll help right away!",
+                    )
+                    _br_sugs = (
+                        [{"question": f"What {_sb_label} product or part are you looking for?", "options": _br_cats}]
+                        if _br_cats
+                        else []
+                    )
+                change_res = {
+                    "response": _br_text,
+                    "intent": "product_search",
+                    "stage": memory.get("stage", "intake"),
+                    "field": "brand",
+                    "suggestions": _br_sugs,
+                    "products": [],
+                    "ai_suggestions": [],
+                    "entities": memory["entities"],
+                }
             session["memory"] = memory
             _save_turn(
                 change_res["response"],
@@ -4211,9 +4396,17 @@ def _chat_core():
             "User tapped Skip — bypassing entity extraction and intent re-detection."
         )
         # Entities from prior turns are already populated in memory here
-        sample_models = get_sample_model_numbers(
-            appliance=memory["entities"].get("appliance"),
-            brand=memory["entities"].get("brand"),
+        _skip_model_known = bool(memory["entities"].get("model_number"))
+        _skip_no_model = "model_number_unavailable" in (memory.get("user_constraints") or [])
+        sample_models = (
+            []
+            if (_skip_model_known or _skip_no_model)
+            else get_sample_model_numbers(
+                appliance=memory["entities"].get("appliance"),
+                brand=memory["entities"].get("brand"),
+                part_types=memory["entities"].get("part_type"),
+                user_message=user_message,
+            )
         )
         logger.info(f"sample_models (skip path): {sample_models}")
         memory["diagnostic_round"] = max(memory.get("diagnostic_round", 0), 1)
@@ -4384,10 +4577,19 @@ def _chat_core():
                 }
             )
 
+        _can_confirm_faulty = (
+            not _brings_new_ctx
+            and bool((_held_ents.get("model_number") or "").strip())
+            and not model_number_unavailable(memory)
+            and (
+                memory.get("stage") in ("recommend_part", "show_products", "testing_guide")
+                or bool(memory.get("likely_parts"))
+            )
+        )
         confirmed_faulty, working_p = (
-            (None, None)
-            if _brings_new_ctx
-            else detect_faulty_part_confirmation(user_message, memory)
+            detect_faulty_part_confirmation(user_message, memory)
+            if _can_confirm_faulty
+            else (None, None)
         )
         if confirmed_faulty:
             logger.info(
@@ -4412,19 +4614,30 @@ def _chat_core():
                 (memory["entities"].get("model_number") or "").strip().upper()
             )
             device_desc = (
-                f"{brand} {appliance}".strip() if (brand or appliance) else "appliance"
+                f"{brand} {appliance}".strip() if (brand or appliance) else "device"
             )
 
             clean_faulty = clean_part_type_display(confirmed_faulty)
             clean_working = clean_part_type_display(working_p) if working_p else None
-
-            if clean_working:
-                conf_text = (
-                    f"Got it! Since the <b>{clean_working}</b> is working and the <b>{clean_faulty}</b> is faulty, "
-                    f"I've updated your recommendations in the side panel to show only compatible <b>{clean_faulty.title()}</b> replacement parts for your <b>{device_desc}</b> (Model <b>{model_number}</b>)."
-                )
-            else:
-                conf_text = f"Got it! I've updated your recommendations in the side panel to show only compatible <b>{clean_faulty.title()}</b> replacement parts for your <b>{device_desc}</b> (Model <b>{model_number}</b>)."
+            _model_ctx = f" (Model {model_number})" if model_number else ""
+            _fallback_conf = (
+                f"Updated recommendations in the side panel for **{clean_faulty.title()}** "
+                f"for your **{device_desc}**{_model_ctx}."
+            )
+            conf_text = short_reply(
+                "Write ONE short, friendly conversational sentence telling the customer you've updated "
+                "the side panel to show compatible replacement parts for the confirmed faulty part. "
+                "Mention the working part briefly if provided, and only mention model_number if non-empty.",
+                {
+                    "faulty_part": clean_faulty,
+                    "working_part": clean_working,
+                    "device": device_desc,
+                    "model_number": model_number or None,
+                    "products_count": len(products),
+                },
+                session_id=session_id,
+                fallback=_fallback_conf,
+            )
 
             causes_raw = [f"Faulty {clean_faulty.title()}"]
             how_to_fix = [
@@ -4843,7 +5056,9 @@ def _chat_core():
                 )
 
         if not (extracted.get("appliance") or "").strip():
-            _det_app = detect_appliance_mention(user_message)
+            _det_app = detect_appliance_mention(user_message) or _match_store_category_in_message(
+                user_message
+            )
             if _det_app:
                 extracted["appliance"] = _det_app
                 if memory["intent"] == "fallback":
@@ -4976,12 +5191,53 @@ def _chat_core():
                 and _req_brand
                 and _store_brand.lower() not in _req_brand.lower()
             )
-            _app_mismatch = bool(
-                _req_app
-                and not store_sells_appliance(
-                    _req_app, hint_options=_store_appliance_options()
+            _cat_role = (
+                _check_store_category_dynamic(
+                    _req_app,
+                    user_message,
+                    symptom=str(extracted.get("symptom") or ""),
+                    session_id=session_id,
+                    model="gpt-4o-mini",
                 )
+                if _req_app
+                else "appliance"
             )
+            if _cat_role == "part_only" and not _brand_mismatch:
+                # Store sells e.g. mechanical 'WASHER' parts rather than washing-machine appliances.
+                extracted["appliance"] = None
+                this_turn_entities["appliance"] = None
+                if isinstance(memory.get("entities"), dict):
+                    _held_app_now = str(memory["entities"].get("appliance") or "").strip()
+                    if _held_app_now.lower() == _req_app.lower():
+                        memory["entities"]["appliance"] = None
+                        memory.pop("appliance_from_model", None)
+                if not combined_result.get("wants_other_parts"):
+                    _cur_pts = list(extracted.get("part_type") or [])
+                    if isinstance(_cur_pts, str):
+                        _cur_pts = [_cur_pts]
+                    if _req_app.lower() not in {str(p).strip().lower() for p in _cur_pts}:
+                        _cur_pts.append(_req_app.lower())
+                    extracted["part_type"] = _cur_pts
+                    this_turn_entities["part_type"] = _cur_pts
+                _sym_low = str(extracted.get("symptom") or "").strip().lower()
+                if not _sym_low or _sym_low in (
+                    "problem",
+                    "issue",
+                    "broken",
+                    "not working",
+                    "damaged",
+                    "needs replacement",
+                ):
+                    extracted["symptom"] = None
+                    this_turn_entities["symptom"] = None
+                    if not combined_result.get("wants_other_parts"):
+                        memory["intent"] = "product_search"
+                        new_intent = "product_search"
+                logger.info(
+                    f"Store '{Config.get_active_shop_key()}' carries '{_req_app}' as a component part_type — "
+                    f"cleared bogus appliance='{_req_app}', part_type={extracted.get('part_type')}."
+                )
+            _app_mismatch = bool(_req_app and _cat_role == "not_sold")
             if _brand_mismatch or _app_mismatch:
                 _snap = get_store_catalog_snapshot()
                 _store_name = get_shop_display_name() or _snap.get("store_name") or ""
@@ -5470,13 +5726,20 @@ def _chat_core():
         if _token_match:
             _pref = _token_match.group(1).strip()
 
-    sample_models = get_sample_model_numbers(
-        appliance=memory["entities"].get("appliance"),
-        brand=memory["entities"].get("brand"),
-        prefix=_pref,
-    )
-
     _apply_single_store_brand(memory)
+
+    _model_already_known = bool(memory["entities"].get("model_number"))
+    _model_unavailable_now = "model_number_unavailable" in (memory.get("user_constraints") or [])
+    if _model_already_known or _model_unavailable_now or bool(memory["entities"].get("part_number")):
+        sample_models = []
+    else:
+        sample_models = get_sample_model_numbers(
+            appliance=memory["entities"].get("appliance"),
+            brand=memory["entities"].get("brand"),
+            prefix=_pref,
+            part_types=memory["entities"].get("part_type"),
+            user_message=user_message,
+        )
     # Ensure intent is never None or empty
     if not memory.get("intent"):
         memory["intent"] = "troubleshooting"
@@ -6146,12 +6409,16 @@ def _chat_core():
             if _nm_shown and (
                 _cr_now.get("wants_more_options") or _cr_now.get("wants_other_parts")
             ):
+                _more_snap = get_store_catalog_snapshot() if Config.has_active_shop() else {}
                 _more = suggest_other_parts(
                     entities.get("appliance") or "",
                     entities.get("brand") or "",
                     ", ".join(memory.get("symptoms") or [])
                     or (entities.get("symptom") or ""),
                     _nm_shown,
+                    store_name=(_more_snap.get("store_name") or ""),
+                    store_collections=(_more_snap.get("collections") or []),
+                    store_part_types=(_more_snap.get("part_types") or []),
                     session_id=session_id,
                 )
                 if _more:
@@ -7061,18 +7328,58 @@ MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 MB
 
 @app.route("/extract-model-info", methods=["POST"])
 def extract_model_info():
+    scan_sid = session.get("session_id")
+    scan_shop = Config.get_active_shop_key() or session.get("shop_key")
+    scan_source = (request.form.get("source") or "").strip().lower() or "chatbot"
+    scan_site = ""
+    if scan_shop and Config.has_active_shop(scan_shop):
+        try:
+            scan_site = (Config.get_shopify_config(scan_shop).get("store") or "").strip()
+        except Exception:
+            scan_site = ""
+    if not scan_site:
+        scan_site = (request.form.get("site") or "").strip() or (scan_shop or "")
+
+    if scan_sid:
+        try:
+            db.ensure_session(scan_sid, shop=scan_shop)
+        except Exception as _sess_exc:
+            logger.warning(f"extract_model_info ensure_session failed: {_sess_exc}")
+
+    def _log_scan_error(err_msg: str) -> None:
+        try:
+            db.save_ai_call(
+                session_id=scan_sid,
+                message_id=None,
+                call_type="label_scan",
+                model="gpt-4o",
+                prompt="[label image scan]",
+                response=json.dumps({"error": str(err_msg)[:500]}),
+                tokens_input=0,
+                tokens_output=0,
+                source=scan_source,
+                site=scan_site,
+            )
+        except Exception as _log_exc:
+            logger.warning(f"save_ai_call (label_scan error) failed: {_log_exc}")
+
     image_file = request.files.get("image")
     if not image_file or not image_file.filename:
+        _log_scan_error("No image uploaded")
         return jsonify({"error": "No image uploaded"}), 400
 
     content_type = image_file.mimetype or "image/jpeg"
     if content_type not in ALLOWED_IMAGE_TYPES:
-        return jsonify({"error": f"Unsupported image type: {content_type}"}), 400
+        err_msg = f"Unsupported image type: {content_type}"
+        _log_scan_error(err_msg)
+        return jsonify({"error": err_msg}), 400
 
     image_bytes = image_file.read()
     if not image_bytes:
+        _log_scan_error("Empty image file")
         return jsonify({"error": "Empty image file"}), 400
     if len(image_bytes) > MAX_IMAGE_BYTES:
+        _log_scan_error("Image too large (max 8MB)")
         return jsonify({"error": "Image too large (max 8MB)"}), 400
 
     b64_image = base64.b64encode(image_bytes).decode("utf-8")
@@ -7124,6 +7431,9 @@ Return ONLY valid JSON, no markdown, no explanation:
             call_type="label_scan",
             prompt="[label image scan]",
             response=res.choices[0].message.content or "",
+            session_id=scan_sid,
+            source=scan_source,
+            site=scan_site,
         )
 
         usage = getattr(res, "usage", None)
@@ -7159,11 +7469,14 @@ Return ONLY valid JSON, no markdown, no explanation:
             .upper()
         )
 
+        clean_brand = (result.get("brand") or "").strip()
+        clean_app = (result.get("appliance_type") or "").strip()
+
         return jsonify(
             {
-                "brand": (result.get("brand") or "").strip(),
+                "brand": clean_brand,
                 "model_number": clean_model,
-                "appliance_type": (result.get("appliance_type") or "").strip(),
+                "appliance_type": clean_app,
             }
         )
 
@@ -7172,6 +7485,7 @@ Return ONLY valid JSON, no markdown, no explanation:
         return jsonify({"error": "Failed to parse AI response", "raw": raw}), 500
     except Exception as exc:
         logger.error(f"Model scan error: {exc}")
+        _log_scan_error(str(exc))
         return jsonify({"error": str(exc)}), 500
 
 
@@ -7592,6 +7906,129 @@ def analytics_click_events():
         return jsonify(data)
     except Exception as exc:
         logger.error(f"Analytics click-events error: {exc}")
+        return jsonify({"status": "error", "message": str(exc)}), 500
+
+
+# --- Label Scan Analytics (separate auth, .env credentials, 24h session) ---
+LABEL_ANALYTICS_USERNAME = os.getenv("LABEL_ANALYTICS_USERNAME", "")
+LABEL_ANALYTICS_PASSWORD = os.getenv("LABEL_ANALYTICS_PASSWORD", "")
+
+_LABEL_ANALYTICS_COOKIE = "pf_label_analytics_auth"
+_LABEL_ANALYTICS_TTL = 24 * 3600  # 24-hour login persistence
+_label_analytics_fails: dict = {}
+
+
+def _label_analytics_serializer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(app.secret_key, salt="label-scan-analytics-auth")
+
+
+def _is_label_analytics_authed() -> bool:
+    if not LABEL_ANALYTICS_USERNAME:
+        return False
+    token = request.cookies.get(_LABEL_ANALYTICS_COOKIE) or ""
+    if not token:
+        return False
+    try:
+        payload = _label_analytics_serializer().loads(token, max_age=_LABEL_ANALYTICS_TTL)
+        return isinstance(payload, dict) and hmac.compare_digest(
+            str(payload.get("u") or "").encode("utf-8"),
+            LABEL_ANALYTICS_USERNAME.encode("utf-8"),
+        )
+    except (BadSignature, SignatureExpired, Exception):
+        return False
+
+
+def label_analytics_login_required(fn):
+    """Protects /api/analytics/label-scans with a 24h signed cookie."""
+
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        if not _is_label_analytics_authed():
+            return jsonify({"status": "error", "message": "Unauthorized"}), 401
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
+@app.route("/label-scan-analytics")
+def label_scan_analytics_page():
+    resp = app.make_response(
+        render_template(
+            "ai_assistant/label_scan_analytics.html",
+            BASE_URL=(BASE_URL or "").strip(),
+            authed=_is_label_analytics_authed(),
+            ANALYTICS_STORES=_analytics_stores(),
+        )
+    )
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.route("/label-scan-analytics/login", methods=["POST"])
+def label_scan_analytics_login():
+    if not LABEL_ANALYTICS_USERNAME or not LABEL_ANALYTICS_PASSWORD:
+        logger.error("LABEL_ANALYTICS_USERNAME / LABEL_ANALYTICS_PASSWORD not set in env")
+        return jsonify({"ok": False, "message": "Login is not configured on the server."}), 503
+
+    ip = request.remote_addr or "unknown"
+    now = time.time()
+    fails, locked_until = _label_analytics_fails.get(ip, (0, 0))
+    if locked_until > now:
+        mins = int((locked_until - now) // 60) + 1
+        return jsonify({"ok": False, "message": f"Too many attempts. Try again in {mins} min."}), 429
+
+    data = request.get_json(silent=True) or {}
+    user = str(data.get("username", ""))
+    pwd = str(data.get("password", ""))
+    user_ok = hmac.compare_digest(user.encode("utf-8"), LABEL_ANALYTICS_USERNAME.encode("utf-8"))
+    pwd_ok = hmac.compare_digest(pwd.encode("utf-8"), LABEL_ANALYTICS_PASSWORD.encode("utf-8"))
+
+    if user_ok and pwd_ok:
+        _label_analytics_fails.pop(ip, None)
+        token = _label_analytics_serializer().dumps({"u": LABEL_ANALYTICS_USERNAME})
+        resp = app.make_response(jsonify({"ok": True}))
+        resp.set_cookie(
+            _LABEL_ANALYTICS_COOKIE,
+            token,
+            max_age=_LABEL_ANALYTICS_TTL,
+            httponly=True,
+            samesite="Lax",
+            secure=request.is_secure,
+        )
+        return resp
+
+    fails += 1
+    _label_analytics_fails[ip] = (
+        fails,
+        now + _ANALYTICS_LOCK_SECONDS if fails >= _ANALYTICS_MAX_FAILS else 0,
+    )
+    if fails >= _ANALYTICS_MAX_FAILS:
+        _label_analytics_fails[ip] = (0, now + _ANALYTICS_LOCK_SECONDS)
+    logger.warning(f"Label scan analytics login failed from {ip}")
+    return jsonify({"ok": False, "message": "Incorrect user ID or password."}), 401
+
+
+@app.route("/label-scan-analytics/logout", methods=["POST"])
+def label_scan_analytics_logout():
+    resp = app.make_response(jsonify({"ok": True}))
+    resp.delete_cookie(
+        _LABEL_ANALYTICS_COOKIE,
+        samesite="Lax",
+        secure=request.is_secure,
+    )
+    return resp
+
+
+@app.route("/api/analytics/label-scans", methods=["GET"])
+@label_analytics_login_required
+def analytics_label_scans():
+    range_, start, end = _parse_range_args()
+    shop = _parse_shop_arg()
+    try:
+        data = db.get_label_scan_analytics(range_, start, end, shop=shop)
+        return jsonify({"status": "success", **data})
+    except Exception as exc:
+        logger.error(f"Label scan analytics error: {exc}")
         return jsonify({"status": "error", "message": str(exc)}), 500
 
 

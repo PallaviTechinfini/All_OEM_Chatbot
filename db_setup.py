@@ -83,12 +83,16 @@ TABLES: list[tuple[str, str]] = [
             message_id INT,
             created_at DATETIME,
             call_type VARCHAR(100),
+            source VARCHAR(64) NULL,
+            site VARCHAR(128) NULL,
             model VARCHAR(100),
             prompt TEXT,
             response TEXT,
             tokens_input INT,
             tokens_output INT,
-            tokens_total INT
+            tokens_total INT,
+            INDEX idx_ai_calls_source (source),
+            INDEX idx_ai_calls_site (site)
         )
         """,
     ),
@@ -195,6 +199,39 @@ def _ensure_shop_columns(cursor) -> None:
             logger.info("Migration: added index '%s' on '%s'.", idx_name, table)
 
 
+def _ensure_ai_calls_columns(cursor) -> None:
+    """Idempotently add `source` and `site` columns + indexes to existing ai_calls."""
+    for col, ddl, after_col, idx_name in (
+        ("source", "VARCHAR(64) NULL", "call_type", "idx_ai_calls_source"),
+        ("site", "VARCHAR(128) NULL", "source", "idx_ai_calls_site"),
+    ):
+        cursor.execute(
+            """
+            SELECT COLUMN_NAME
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ai_calls' AND COLUMN_NAME = %s
+            """,
+            (col,),
+        )
+        if not cursor.fetchone():
+            cursor.execute(
+                f"ALTER TABLE `ai_calls` ADD COLUMN `{col}` {ddl} AFTER `{after_col}`"
+            )
+            logger.info("Migration: added column 'ai_calls.%s'.", col)
+
+        cursor.execute(
+            """
+            SELECT INDEX_NAME
+            FROM INFORMATION_SCHEMA.STATISTICS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ai_calls' AND INDEX_NAME = %s
+            """,
+            (idx_name,),
+        )
+        if not cursor.fetchone():
+            cursor.execute(f"ALTER TABLE `ai_calls` ADD INDEX `{idx_name}` (`{col}`)")
+            logger.info("Migration: added index '%s' on 'ai_calls'.", idx_name)
+
+
 def ensure_tables(cursor) -> tuple[list[str], list[str]]:
     """Check each required table; create only those that do not exist.
 
@@ -225,6 +262,7 @@ def ensure_tables(cursor) -> tuple[list[str], list[str]]:
             created_tables.append(table_name)
 
     _ensure_shop_columns(cursor)
+    _ensure_ai_calls_columns(cursor)
     return created_tables, existing_tables
 
 

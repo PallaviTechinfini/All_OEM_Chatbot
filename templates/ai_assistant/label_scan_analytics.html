@@ -1,0 +1,1360 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Parts Assistant — Label Scan Analytics</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+        rel="stylesheet">
+    <style>
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        :root {
+            --bg: #f4fbfc;
+            --bg-grad:
+                radial-gradient(1100px 600px at 0% 0%, #dff3f7 0%, transparent 60%),
+                radial-gradient(900px 600px at 100% 0%, #e8f4f0 0%, transparent 55%),
+                radial-gradient(900px 600px at 100% 100%, #f0e8f6 0%, transparent 55%),
+                radial-gradient(900px 600px at 0% 100%, #e3f1fb 0%, transparent 55%),
+                #f4fbfc;
+            --grid-line: rgba(13, 148, 159, .06);
+            --surface: #ffffff;
+            --surface2: #f6fbfc;
+            --surface3: #eef6f8;
+            --border: #dfeaee;
+            --border-strong: #c8d8dd;
+            --text: #0b1f2a;
+            --text-mid: #38566a;
+            --text-dim: #6b8493;
+            --text-faint: #9eb2bd;
+            --accent: #0aa6b4;
+            --accent-2: #0891a8;
+            --danger: #ef4444;
+            --success: #10b981;
+            --warn: #f59e0b;
+            --green-soft: #d9f7ea;
+            --amber-soft: #fef3d6;
+            --red-soft: #ffeef1;
+            --font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            --mono: 'JetBrains Mono', ui-monospace, monospace;
+            --shadow-sm: 0 1px 2px rgba(15, 23, 42, .04), 0 2px 6px rgba(15, 23, 42, .04);
+            --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px -8px rgba(15, 23, 42, .12);
+            --shadow-lg: 0 20px 60px -15px rgba(15, 23, 42, .25);
+            --radius: 16px;
+            --radius-md: 12px;
+            --radius-sm: 8px;
+        }
+
+        body {
+            background: var(--bg-grad);
+            color: var(--text);
+            font-family: var(--font);
+            line-height: 1.5;
+            min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
+            position: relative;
+        }
+
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            background-image:
+                linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+                linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+            background-size: 56px 56px;
+            pointer-events: none;
+            z-index: 0;
+            mask-image: radial-gradient(ellipse at center, #000 30%, transparent 90%);
+            -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 90%);
+        }
+
+        .header,
+        .main,
+        .login-wrap {
+            position: relative;
+            z-index: 1;
+        }
+
+        /* ── Login ──────────────────────────────────────────── */
+        .login-wrap {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+
+        .login-card {
+            width: 100%;
+            max-width: 400px;
+            background: rgba(255, 255, 255, .86);
+            backdrop-filter: saturate(180%) blur(18px);
+            -webkit-backdrop-filter: saturate(180%) blur(18px);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            box-shadow: var(--shadow-lg);
+            padding: 36px 32px 30px;
+            animation: loginIn .4s cubic-bezier(.2, .8, .2, 1) both;
+        }
+
+        @keyframes loginIn {
+            from { opacity: 0; transform: translateY(14px) scale(.985); }
+            to { opacity: 1; transform: none; }
+        }
+
+        .login-card.shake {
+            animation: loginShake .4s ease;
+        }
+
+        @keyframes loginShake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px); }
+            40% { transform: translateX(7px); }
+            60% { transform: translateX(-5px); }
+            80% { transform: translateX(3px); }
+        }
+
+        .login-brand {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            margin-bottom: 26px;
+        }
+
+        .logo-mark {
+            width: 40px;
+            height: 40px;
+            background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+            border-radius: 11px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 6px 20px -6px rgba(10, 166, 180, .55), inset 0 1px 0 rgba(255, 255, 255, .25);
+        }
+
+        .logo-mark svg {
+            width: 20px;
+            height: 20px;
+            stroke: #fff;
+            fill: none;
+            stroke-width: 2.2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .login-brand .logo-mark {
+            width: 52px;
+            height: 52px;
+            border-radius: 15px;
+            margin-bottom: 14px;
+        }
+
+        .login-brand .logo-mark svg {
+            width: 24px;
+            height: 24px;
+        }
+
+        .login-title {
+            font-size: 20px;
+            font-weight: 800;
+            letter-spacing: -.02em;
+        }
+
+        .login-title .accent {
+            color: var(--accent-2);
+        }
+
+        .login-sub {
+            font-size: 13px;
+            color: var(--text-dim);
+            margin-top: 4px;
+        }
+
+        .login-error {
+            display: none;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 12px;
+            margin-bottom: 16px;
+            background: var(--red-soft);
+            border: 1px solid #f7c5cc;
+            border-radius: var(--radius-sm);
+            color: #b4233c;
+            font-size: 12.5px;
+            font-weight: 500;
+        }
+
+        .login-error.show {
+            display: flex;
+        }
+
+        .login-error svg {
+            width: 16px;
+            height: 16px;
+            flex-shrink: 0;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2;
+        }
+
+        .login-field {
+            margin-bottom: 16px;
+        }
+
+        .login-field label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-mid);
+            margin-bottom: 6px;
+        }
+
+        .login-input-wrap {
+            position: relative;
+        }
+
+        .login-input-wrap svg.lead {
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 16px;
+            height: 16px;
+            stroke: var(--text-faint);
+            fill: none;
+            stroke-width: 2;
+            pointer-events: none;
+        }
+
+        .login-input {
+            width: 100%;
+            height: 44px;
+            padding: 0 40px 0 38px;
+            font-family: var(--font);
+            font-size: 14px;
+            color: var(--text);
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            outline: none;
+            transition: border-color .2s, box-shadow .2s, background .2s;
+        }
+
+        .login-input:focus {
+            background: var(--surface);
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(10, 166, 180, .14);
+        }
+
+        .login-eye {
+            position: absolute;
+            right: 8px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 30px;
+            height: 30px;
+            border: none;
+            background: transparent;
+            color: var(--text-dim);
+            cursor: pointer;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .login-eye svg {
+            width: 16px;
+            height: 16px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2;
+        }
+
+        .login-btn {
+            width: 100%;
+            height: 44px;
+            margin-top: 6px;
+            border: none;
+            border-radius: var(--radius-sm);
+            background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+            color: #fff;
+            font-family: var(--font);
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 8px 20px -8px rgba(10, 166, 180, .65);
+        }
+
+        .login-btn:disabled {
+            opacity: .65;
+            cursor: wait;
+        }
+
+        .login-foot {
+            text-align: center;
+            font-size: 11.5px;
+            color: var(--text-faint);
+            margin-top: 18px;
+        }
+
+        /* ── Header ─────────────────────────────────────────── */
+        .header {
+            background: rgba(255, 255, 255, .78);
+            backdrop-filter: saturate(180%) blur(18px);
+            -webkit-backdrop-filter: saturate(180%) blur(18px);
+            border-bottom: 1px solid var(--border);
+            padding: 0 32px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            height: 68px;
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            gap: 12px;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .header-title {
+            font-size: 15px;
+            font-weight: 700;
+            letter-spacing: -.01em;
+        }
+
+        .header-sub {
+            font-size: 11.5px;
+            color: var(--text-dim);
+            font-weight: 500;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .live-dot {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 11.5px;
+            color: var(--text-mid);
+            font-weight: 500;
+            padding: 6px 12px;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 99px;
+            font-family: var(--mono);
+        }
+
+        .live-dot i {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--success);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, .55); }
+            70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+
+        .logout-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            height: 34px;
+            padding: 0 14px;
+            font-family: var(--font);
+            font-size: 12.5px;
+            font-weight: 500;
+            color: var(--text-mid);
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 99px;
+            cursor: pointer;
+            transition: color .2s, border-color .2s, background .2s;
+        }
+
+        .logout-btn:hover {
+            color: var(--danger);
+            border-color: #f7c5cc;
+            background: var(--red-soft);
+        }
+
+        .logout-btn svg {
+            width: 15px;
+            height: 15px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .range-wrap {
+            position: relative;
+        }
+
+        .range-tabs {
+            display: flex;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 3px;
+        }
+
+        .range-tab {
+            padding: 7px 14px;
+            font-size: 12.5px;
+            font-weight: 500;
+            font-family: var(--font);
+            border: none;
+            background: transparent;
+            color: var(--text-dim);
+            border-radius: 7px;
+            cursor: pointer;
+        }
+
+        .range-tab.active {
+            background: var(--surface);
+            color: var(--text);
+            font-weight: 600;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .date-pop {
+            display: none;
+            position: absolute;
+            right: 0;
+            top: calc(100% + 8px);
+            width: 256px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            box-shadow: var(--shadow-lg);
+            padding: 16px;
+            z-index: 60;
+        }
+
+        .date-pop.open {
+            display: block;
+        }
+
+        .date-row {
+            margin-bottom: 12px;
+        }
+
+        .date-row label {
+            display: block;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            color: var(--text-mid);
+            margin-bottom: 5px;
+        }
+
+        .date-row input {
+            width: 100%;
+            height: 36px;
+            padding: 0 10px;
+            font-family: var(--font);
+            font-size: 13px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            background: var(--surface2);
+        }
+
+        .date-err {
+            display: none;
+            font-size: 12px;
+            color: #b4233c;
+            margin-bottom: 10px;
+        }
+
+        .date-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .date-actions button {
+            flex: 1;
+            height: 34px;
+            border-radius: var(--radius-sm);
+            font-family: var(--font);
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .date-cancel {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            color: var(--text-mid);
+        }
+
+        .date-apply {
+            border: none;
+            color: #fff;
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+        }
+
+        /* ── Main ───────────────────────────────────────────── */
+        .main {
+            max-width: 1280px;
+            margin: 0 auto;
+            padding: 28px 32px 64px;
+        }
+
+        .page-title {
+            font-size: 26px;
+            font-weight: 800;
+            letter-spacing: -.03em;
+        }
+
+        .page-title .accent {
+            color: var(--accent-2);
+        }
+
+        .page-subtitle {
+            font-size: 13.5px;
+            color: var(--text-dim);
+            margin-top: 4px;
+            margin-bottom: 24px;
+        }
+
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 14px;
+            margin-bottom: 24px;
+        }
+
+        .source-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+        }
+
+        .source-select {
+            height: 34px;
+            padding: 0 12px;
+            font-family: var(--font);
+            font-size: 12.5px;
+            font-weight: 600;
+            color: var(--text);
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        .source-select:focus {
+            border-color: var(--accent);
+        }
+
+        .source-pill {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 99px;
+            font-size: 11px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .source-pill.chatbot {
+            background: #eef3fc;
+            color: #0046be;
+        }
+
+        .source-pill.label_scanner {
+            background: #e0f7fa;
+            color: #0e7490;
+        }
+
+        .source-pill.unknown {
+            background: var(--surface3);
+            color: var(--text-dim);
+        }
+
+        .store-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 6px;
+            vertical-align: middle;
+        }
+
+        .site-tag {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 6px;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            font-family: var(--mono);
+            font-size: 11px;
+            color: var(--text-mid);
+            white-space: nowrap;
+        }
+
+        .status-pill.limit {
+            background: #fff1f2;
+            color: #9f1239;
+        }
+
+        .kpi-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 18px 20px;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .kpi-label {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-dim);
+        }
+
+        .kpi-val {
+            font-size: 28px;
+            font-weight: 800;
+            letter-spacing: -.03em;
+            margin-top: 6px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .kpi-sub {
+            font-size: 11.5px;
+            color: var(--text-faint);
+            margin-top: 4px;
+        }
+
+        .kpi-val.is-green { color: #047857; }
+        .kpi-val.is-amber { color: #b45309; }
+        .kpi-val.is-red { color: #be123c; }
+
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 22px 24px;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .panel-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+        }
+
+        .panel-head h2 {
+            font-size: 16px;
+            font-weight: 700;
+        }
+
+        .panel-head p {
+            font-size: 12px;
+            color: var(--text-dim);
+            margin-top: 2px;
+        }
+
+        .panel-tools {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .filter-pills {
+            display: flex;
+            gap: 6px;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            padding: 3px;
+        }
+
+        .filter-pill {
+            padding: 5px 11px;
+            font-size: 12px;
+            font-weight: 600;
+            font-family: var(--font);
+            border: none;
+            background: transparent;
+            color: var(--text-dim);
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .filter-pill.active {
+            background: var(--surface);
+            color: var(--text);
+            box-shadow: var(--shadow-sm);
+        }
+
+        .search-input {
+            height: 34px;
+            width: 230px;
+            padding: 0 12px;
+            font-family: var(--font);
+            font-size: 12.5px;
+            color: var(--text);
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            outline: none;
+        }
+
+        .search-input:focus {
+            border-color: var(--accent);
+        }
+
+        .table-wrap {
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        thead th {
+            background: var(--surface2);
+            padding: 10px 14px;
+            text-align: left;
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: var(--text-faint);
+            border-bottom: 1px solid var(--border);
+            white-space: nowrap;
+        }
+
+        tbody td {
+            padding: 11px 14px;
+            border-bottom: 1px solid var(--border);
+            color: var(--text-mid);
+            vertical-align: middle;
+        }
+
+        tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        tbody tr:hover td {
+            background: var(--surface2);
+        }
+
+        .mono {
+            font-family: var(--mono);
+            font-size: 12px;
+        }
+
+        .status-pill {
+            display: inline-block;
+            padding: 3px 9px;
+            border-radius: 99px;
+            font-size: 11px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .status-pill.found {
+            background: var(--green-soft);
+            color: #047857;
+        }
+
+        .status-pill.partial {
+            background: var(--amber-soft);
+            color: #b45309;
+        }
+
+        .status-pill.failed {
+            background: var(--red-soft);
+            color: #be123c;
+        }
+
+        .err-note {
+            font-size: 11.5px;
+            color: var(--text-dim);
+            margin-top: 2px;
+        }
+
+        .empty-row td {
+            text-align: center;
+            padding: 32px 16px;
+            color: var(--text-dim);
+        }
+
+        @media (max-width: 960px) {
+            .kpi-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .header {
+                height: auto;
+                padding: 12px 16px;
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .main {
+                padding: 20px 16px 48px;
+            }
+        }
+
+        @media (max-width: 560px) {
+            .kpi-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    {% if not authed %}
+    <div class="login-wrap">
+        <form class="login-card" id="loginCard" autocomplete="on" novalidate>
+            <div class="login-brand">
+                <div class="logo-mark">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+                        <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+                        <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+                        <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+                        <line x1="7" y1="12" x2="17" y2="12" />
+                    </svg>
+                </div>
+                <div class="login-title">Label Scan <span class="accent">Analytics</span></div>
+                <div class="login-sub">Sign in to view label scan metrics</div>
+            </div>
+
+            <div class="login-error" id="loginError" role="alert">
+                <svg viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" y1="8" x2="12" y2="12" />
+                    <line x1="12" y1="16" x2="12.01" y2="16" />
+                </svg>
+                <span id="loginErrorText"></span>
+            </div>
+
+            <div class="login-field">
+                <label for="loginUser">User ID</label>
+                <div class="login-input-wrap">
+                    <svg class="lead" viewBox="0 0 24 24">
+                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                        <circle cx="12" cy="7" r="4" />
+                    </svg>
+                    <input class="login-input" id="loginUser" name="username" type="text" placeholder="Enter user ID"
+                        autocomplete="username" autofocus required>
+                </div>
+            </div>
+
+            <div class="login-field">
+                <label for="loginPass">Password</label>
+                <div class="login-input-wrap">
+                    <svg class="lead" viewBox="0 0 24 24">
+                        <rect x="3" y="11" width="18" height="11" rx="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    </svg>
+                    <input class="login-input" id="loginPass" name="password" type="password"
+                        placeholder="Enter password" autocomplete="current-password" required>
+                    <button type="button" class="login-eye" id="loginEye" aria-label="Show password">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                            <circle cx="12" cy="12" r="3" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <button class="login-btn" id="loginBtn" type="submit">Sign in</button>
+            <div class="login-foot">Authorized access only</div>
+        </form>
+    </div>
+
+    <script>
+        (function () {
+            const BASE_URL = "{{BASE_URL}}";
+            const card = document.getElementById("loginCard");
+            const user = document.getElementById("loginUser");
+            const pass = document.getElementById("loginPass");
+            const btn = document.getElementById("loginBtn");
+            const err = document.getElementById("loginError");
+            const errText = document.getElementById("loginErrorText");
+
+            document.getElementById("loginEye").addEventListener("click", () => {
+                pass.type = pass.type === "password" ? "text" : "password";
+            });
+
+            function showError(msg) {
+                errText.textContent = msg;
+                err.classList.add("show");
+                card.classList.remove("shake");
+                void card.offsetWidth;
+                card.classList.add("shake");
+            }
+
+            card.addEventListener("submit", async e => {
+                e.preventDefault();
+                err.classList.remove("show");
+                if (!user.value.trim() || !pass.value) {
+                    showError("Please enter both user ID and password.");
+                    return;
+                }
+                btn.disabled = true;
+                btn.textContent = "Signing in…";
+                try {
+                    const res = await fetch(`${BASE_URL}/label-scan-analytics/login`, {
+                        method: "POST",
+                        headers: {"Content-Type": "application/json"},
+                        body: JSON.stringify({username: user.value.trim(), password: pass.value}),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok && data.ok) {
+                        window.location.reload();
+                        return;
+                    }
+                    showError(data.message || "Incorrect user ID or password.");
+                    pass.value = "";
+                    pass.focus();
+                } catch (ex) {
+                    showError("Could not reach the server. Please try again.");
+                }
+                btn.disabled = false;
+                btn.textContent = "Sign in";
+            });
+        })();
+    </script>
+
+    {% else %}
+
+    <header class="header">
+        <div class="header-left">
+            <div class="logo-mark">
+                <svg viewBox="0 0 24 24">
+                    <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+                    <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+                    <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+                    <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+                    <line x1="7" y1="12" x2="17" y2="12" />
+                </svg>
+            </div>
+            <div>
+                <div class="header-title">Label Scan Analytics</div>
+                <div class="header-sub">Parts Assistant &middot; Essential Scan Metrics</div>
+            </div>
+        </div>
+        <div class="header-right">
+            <div class="live-dot"><i></i> LIVE</div>
+            <button class="logout-btn" id="logoutBtn" type="button">
+                <svg viewBox="0 0 24 24">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                    <polyline points="16 17 21 12 16 7" />
+                    <line x1="21" y1="12" x2="9" y2="12" />
+                </svg>
+                Logout
+            </button>
+            <div class="range-wrap">
+                <div class="range-tabs" id="rangeTabs">
+                    <button class="range-tab active" data-range="daily">Today</button>
+                    <button class="range-tab" data-range="weekly">This Week</button>
+                    <button class="range-tab" data-range="monthly">This Month</button>
+                    <button class="range-tab" data-range="custom" id="customTab">
+                        <span id="customLabel">Custom</span>
+                    </button>
+                </div>
+                <div class="date-pop" id="datePop">
+                    <div class="date-row"><label for="dateFrom">From</label><input type="date" id="dateFrom"></div>
+                    <div class="date-row"><label for="dateTo">To</label><input type="date" id="dateTo"></div>
+                    <div class="date-err" id="dateErr"></div>
+                    <div class="date-actions">
+                        <button type="button" class="date-cancel" id="dateCancel">Cancel</button>
+                        <button type="button" class="date-apply" id="dateApply">Apply</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="main">
+        <h1 class="page-title">Label <span class="accent">Scans</span></h1>
+        <p class="page-subtitle">Track chatbot model plate scan outcomes across Shopify stores, extracted model numbers, and limit/API errors.</p>
+
+        <div class="source-bar">
+            <div class="filter-pills" id="storeFilter" aria-label="Filter by store">
+                <button class="filter-pill active" data-site="all" type="button">All Stores</button>
+            </div>
+        </div>
+
+        <div class="kpi-grid">
+            <div class="kpi-card">
+                <div class="kpi-label">Total Scans</div>
+                <div class="kpi-val" id="kpiTotal">—</div>
+                <div class="kpi-sub" id="kpiSessions">—</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Model # Found</div>
+                <div class="kpi-val is-green" id="kpiFound">—</div>
+                <div class="kpi-sub" id="kpiRate">—</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Partial (No Model #)</div>
+                <div class="kpi-val is-amber" id="kpiPartial">—</div>
+                <div class="kpi-sub">Brand or appliance only</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Unreadable / Empty</div>
+                <div class="kpi-val is-red" id="kpiEmpty">—</div>
+                <div class="kpi-sub">Blurry photo or AI refusal</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Limit / API Errors</div>
+                <div class="kpi-val is-red" id="kpiErrors">—</div>
+                <div class="kpi-sub" id="kpiErrorSplit">—</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head">
+                <div>
+                    <h2>Scan Log</h2>
+                    <p id="scanRangeLabel">Showing today's scans</p>
+                </div>
+                <div class="panel-tools">
+                    <div class="filter-pills" id="statusFilter">
+                        <button class="filter-pill active" data-status="all" type="button">All</button>
+                        <button class="filter-pill" data-status="found" type="button">Found</button>
+                        <button class="filter-pill" data-status="partial" type="button">Partial</button>
+                        <button class="filter-pill" data-status="unreadable" type="button">Unreadable</button>
+                        <button class="filter-pill" data-status="error" type="button">Limit / Error</button>
+                    </div>
+                    <input class="search-input" id="searchInput" type="text" placeholder="Search model, brand, site, session…">
+                </div>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Time</th>
+                            <th>Source</th>
+                            <th>Site</th>
+                            <th>Status</th>
+                            <th>Brand</th>
+                            <th>Model Number</th>
+                            <th>Appliance</th>
+                            <th>Session</th>
+                        </tr>
+                    </thead>
+                    <tbody id="scanTableBody">
+                        <tr class="empty-row"><td colspan="9">Loading…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const BASE_URL = "{{BASE_URL}}";
+        const STORES = {{ ANALYTICS_STORES | default([]) | tojson }};
+        const _origFetch = window.fetch.bind(window);
+        window.fetch = async (...args) => {
+            const res = await _origFetch(...args);
+            if (res.status === 401) window.location.reload();
+            return res;
+        };
+
+        document.getElementById("logoutBtn").addEventListener("click", async () => {
+            try { await _origFetch(`${BASE_URL}/label-scan-analytics/logout`, {method: "POST"}); } catch (e) {}
+            window.location.reload();
+        });
+
+        let currentRange = "daily", customStart = "", customEnd = "";
+        let allScans = [], statusFilter = "all", siteFilter = "all";
+
+        const fmt = n => (n == null ? "—" : Number(n).toLocaleString());
+        const esc = s => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        const rangeQS = r => r === "custom" ? `range=custom&start=${customStart}&end=${customEnd}` : `range=${r}`;
+
+        function fmtTime(str) {
+            if (!str) return "—";
+            const m = String(str).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+            const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])) : new Date(str);
+            if (isNaN(d.getTime())) return str;
+            return d.toLocaleString(undefined, {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
+        }
+
+        function normSource(src) {
+            const v = String(src || "").trim().toLowerCase();
+            if (v === "chatbot" || v === "partfinder") return "chatbot";
+            if (v === "label_scanner" || v === "scanner" || v === "label-scanner") return "label_scanner";
+            return "unknown";
+        }
+
+        function sourceLabel(src) {
+            const s = normSource(src);
+            if (s === "chatbot") return "Chatbot";
+            if (s === "label_scanner") return "Label Scanner";
+            return "Unknown";
+        }
+
+        function errorKind(s) {
+            if (s.error_kind) return s.error_kind; // "limit" | "api" | "empty"
+            if (s.status !== "failed") return "";
+            const err = String(s.error || "");
+            if (/429|quota|rate.?limit|credit|billing|insufficient/i.test(err)) return "limit";
+            const emptyMsgs = new Set(["No details extracted from label", "Invalid AI JSON response", "Empty AI response", "Unexpected response format"]);
+            if (err && !emptyMsgs.has(err)) return "api";
+            return "empty";
+        }
+
+        function statusLabel(s) {
+            if (s.status === "found") return {cls: "found", text: "Model Found"};
+            if (s.status === "partial") return {cls: "partial", text: "Partial"};
+            const ek = errorKind(s);
+            if (ek === "limit") return {cls: "limit", text: "Limit / Credit"};
+            if (ek === "api") return {cls: "failed", text: "API Error"};
+            return {cls: "failed", text: "Unreadable"};
+        }
+
+        function populateSiteFilter(scans) {
+            const bar = document.getElementById("storeFilter");
+            if (!bar) return;
+            const prev = siteFilter;
+            const opts = [];
+            const seen = new Set();
+
+            (STORES || []).forEach(st => {
+                const val = String(st.domain || st.key || "").trim();
+                if (!val || seen.has(val.toLowerCase())) return;
+                seen.add(val.toLowerCase());
+                if (st.key) seen.add(String(st.key).trim().toLowerCase());
+                opts.push({
+                    value: val,
+                    label: st.label || st.key || val,
+                    color: st.color || "",
+                });
+            });
+
+            (scans || []).forEach(s => {
+                const val = String(s.site || "").trim();
+                if (!val || seen.has(val.toLowerCase())) return;
+                seen.add(val.toLowerCase());
+                opts.push({value: val, label: val, color: ""});
+            });
+
+            siteFilter = opts.some(o => o.value === prev) ? prev : "all";
+            bar.innerHTML =
+                `<button class="filter-pill ${siteFilter === "all" ? "active" : ""}" data-site="all" type="button">All Stores</button>` +
+                opts.map(o => {
+                    const dot = o.color ? `<span class="store-dot" style="background:${esc(o.color)}"></span>` : "";
+                    return `<button class="filter-pill ${siteFilter === o.value ? "active" : ""}" data-site="${esc(o.value)}" type="button">${dot}${esc(o.label)}</button>`;
+                }).join("");
+
+            bar.querySelectorAll(".filter-pill").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    bar.querySelectorAll(".filter-pill").forEach(b => b.classList.remove("active"));
+                    btn.classList.add("active");
+                    siteFilter = btn.dataset.site || "all";
+                    renderTable();
+                });
+            });
+        }
+
+        function matchesSiteFilter(s, filterVal) {
+            if (!filterVal || filterVal === "all") return true;
+            const target = filterVal.toLowerCase();
+            const site = String(s.site || "").trim().toLowerCase();
+            const shop = String(s.shop || "").trim().toLowerCase();
+            if (site === target || shop === target) return true;
+            const matchStore = (STORES || []).find(
+                st => String(st.domain || "").toLowerCase() === target || String(st.key || "").toLowerCase() === target
+            );
+            if (!matchStore) return false;
+            const mk = String(matchStore.key || "").toLowerCase();
+            const md = String(matchStore.domain || "").toLowerCase();
+            return (shop && shop === mk) || (site && (site === md || site === mk));
+        }
+
+        function renderKpis(baseScans) {
+            const total = baseScans.length;
+            let found = 0, partial = 0, empty = 0, limitErr = 0, apiErr = 0;
+            const sessions = new Set();
+
+            baseScans.forEach(s => {
+                if (s.session_id) sessions.add(s.session_id);
+                if (s.status === "found") found++;
+                else if (s.status === "partial") partial++;
+                else {
+                    const ek = errorKind(s);
+                    if (ek === "limit") limitErr++;
+                    else if (ek === "api") apiErr++;
+                    else empty++;
+                }
+            });
+
+            const rate = total > 0 ? ((found / total) * 100).toFixed(1) : "0.0";
+            document.getElementById("kpiTotal").textContent = fmt(total);
+            document.getElementById("kpiSessions").textContent = `${fmt(sessions.size)} unique sessions`;
+            document.getElementById("kpiFound").textContent = fmt(found);
+            document.getElementById("kpiRate").textContent = `${rate}% success rate`;
+            document.getElementById("kpiPartial").textContent = fmt(partial);
+            document.getElementById("kpiEmpty").textContent = fmt(empty);
+            document.getElementById("kpiErrors").textContent = fmt(limitErr + apiErr);
+            document.getElementById("kpiErrorSplit").textContent = `${fmt(limitErr)} limit/429 · ${fmt(apiErr)} other error`;
+        }
+
+        function renderTable() {
+            const body = document.getElementById("scanTableBody");
+            const q = document.getElementById("searchInput").value.trim().toLowerCase();
+
+            // Store/Site determines KPI totals and table base
+            const baseScans = allScans.filter(s => matchesSiteFilter(s, siteFilter));
+
+            renderKpis(baseScans);
+
+            const filtered = baseScans.filter(s => {
+                if (statusFilter === "found" && s.status !== "found") return false;
+                if (statusFilter === "partial" && s.status !== "partial") return false;
+                if (statusFilter === "unreadable" && !(s.status === "failed" && errorKind(s) === "empty")) return false;
+                if (statusFilter === "error" && !(s.status === "failed" && (errorKind(s) === "limit" || errorKind(s) === "api"))) return false;
+                if (!q) return true;
+                const hay = [s.brand, s.model_number, s.appliance_type, s.error, s.site, s.source, s.session_id].join(" ").toLowerCase();
+                return hay.includes(q);
+            });
+
+            if (!filtered.length) {
+                body.innerHTML = `<tr class="empty-row"><td colspan="9">No label scans match this filter.</td></tr>`;
+                return;
+            }
+
+            body.innerHTML = filtered.map((s, idx) => {
+                const src = normSource(s.source);
+                const st = statusLabel(s);
+                const siteVal = String(s.site || "").trim();
+                return `
+                <tr>
+                    <td class="mono">${idx + 1}</td>
+                    <td class="mono">${esc(fmtTime(s.created_at))}</td>
+                    <td><span class="source-pill ${esc(src)}">${sourceLabel(src)}</span></td>
+                    <td>${siteVal ? `<span class="site-tag">${esc(siteVal)}</span>` : "—"}</td>
+                    <td>
+                        <span class="status-pill ${esc(st.cls)}">${st.text}</span>
+                        ${s.error ? `<div class="err-note">${esc(s.error)}</div>` : ""}
+                    </td>
+                    <td>${esc(s.brand || "—")}</td>
+                    <td class="mono">${esc(s.model_number || "—")}</td>
+                    <td>${esc(s.appliance_type || "—")}</td>
+                    <td class="mono" title="${esc(s.session_id)}">${s.session_id ? esc(s.session_id.slice(0, 8)) + "…" : "—"}</td>
+                </tr>
+            `;
+            }).join("");
+        }
+
+        async function loadScans(range) {
+            currentRange = range;
+            const labels = {daily: "Today", weekly: "Last 7 days", monthly: "This month", custom: `${customStart} → ${customEnd}`};
+            document.getElementById("scanRangeLabel").textContent = `Period: ${labels[range] || range}`;
+            document.getElementById("scanTableBody").innerHTML = `<tr class="empty-row"><td colspan="9">Loading…</td></tr>`;
+
+            try {
+                const res = await fetch(`${BASE_URL}/api/analytics/label-scans?${rangeQS(range)}`);
+                const data = await res.json();
+                if (!data || data.status !== "success") throw new Error(data.message || "Failed");
+
+                allScans = data.scans || [];
+                populateSiteFilter(allScans);
+                renderTable();
+            } catch (e) {
+                console.error("label-scans:", e);
+                document.getElementById("scanTableBody").innerHTML =
+                    `<tr class="empty-row"><td colspan="9">Failed to load label scan analytics.</td></tr>`;
+            }
+        }
+
+        document.querySelectorAll("#statusFilter .filter-pill").forEach(btn => {
+            btn.addEventListener("click", () => {
+                document.querySelectorAll("#statusFilter .filter-pill").forEach(b => b.classList.remove("active"));
+                btn.classList.add("active");
+                statusFilter = btn.dataset.status;
+                renderTable();
+            });
+        });
+        document.getElementById("searchInput").addEventListener("input", renderTable);
+
+        const pop = document.getElementById("datePop"), dErr = document.getElementById("dateErr");
+        const dFrom = document.getElementById("dateFrom"), dTo = document.getElementById("dateTo");
+        const _t = new Date(), todayStr = `${_t.getFullYear()}-${String(_t.getMonth() + 1).padStart(2, "0")}-${String(_t.getDate()).padStart(2, "0")}`;
+        dFrom.max = dTo.max = todayStr;
+
+        function setActiveTab(btn) {
+            document.querySelectorAll(".range-tab").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+        }
+        document.querySelectorAll(".range-tab").forEach(btn => {
+            btn.addEventListener("click", e => {
+                if (btn.dataset.range === "custom") { e.stopPropagation(); pop.classList.toggle("open"); return; }
+                pop.classList.remove("open");
+                document.getElementById("customLabel").textContent = "Custom";
+                setActiveTab(btn);
+                loadScans(btn.dataset.range);
+            });
+        });
+        document.getElementById("dateCancel").addEventListener("click", () => pop.classList.remove("open"));
+        document.getElementById("dateApply").addEventListener("click", () => {
+            const showErr = m => { dErr.textContent = m; dErr.style.display = "block"; };
+            if (!dFrom.value || !dTo.value) return showErr("Select both dates.");
+            if (dFrom.value > dTo.value) return showErr("'From' must be on or before 'To'.");
+            dErr.style.display = "none";
+            customStart = dFrom.value; customEnd = dTo.value;
+            document.getElementById("customLabel").textContent =
+                customStart === customEnd ? customStart : `${customStart} → ${customEnd}`;
+            pop.classList.remove("open");
+            setActiveTab(document.getElementById("customTab"));
+            loadScans("custom");
+        });
+        document.addEventListener("click", e => { if (!e.target.closest(".range-wrap")) pop.classList.remove("open"); });
+
+        populateSiteFilter([]);
+        loadScans("daily");
+    </script>
+    {% endif %}
+</body>
+
+</html>

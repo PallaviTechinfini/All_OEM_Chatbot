@@ -4419,6 +4419,42 @@ body.hide-pricing .pf-card__actions {
     min-width: 0;
 }
 
+#chat-section .pf-bar__title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+#chat-section .pf-brand-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, .14);
+    border: 1px solid rgba(255, 255, 255, .24);
+    font: 600 11px/14px var(--fg-font);
+    color: rgba(255, 255, 255, .92);
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+
+#chat-section .pf-brand-badge__k {
+    font-weight: 500;
+    opacity: .85;
+}
+
+#chat-section .pf-brand-badge__sep {
+    opacity: .55;
+}
+
+#chat-section .pf-brand-badge__v {
+    font-weight: 700;
+    color: #fff;
+}
+
 #chat-section .pf-bar__id h2 {
     margin: 0;
     font: 700 17px/20px var(--fg-font);

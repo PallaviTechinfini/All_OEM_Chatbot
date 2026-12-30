@@ -609,6 +609,20 @@ def suggest_parts_without_model(
                 picked.append(dict(h))
             if len(picked) >= per_part:
                 break
+        if not picked and cands:
+            # Safety fallback when the store returned brand+part title hits for universal/mechanical components
+            part_tokens = [w for w in re.findall(r"[a-z0-9]+", part.lower()) if len(w) >= 2]
+            brand_l = brand.lower()
+            for h in cands:
+                title_l = str(h.get("title") or "").lower()
+                vendor_l = str(h.get("vendor") or "").lower()
+                if part_tokens and not all(re.search(rf"\b{re.escape(w)}s?\b", title_l) for w in part_tokens):
+                    continue
+                if brand_l and brand_l not in vendor_l and brand_l not in title_l:
+                    continue
+                picked.append(dict(h))
+                if len(picked) >= per_part:
+                    break
         try:
             picked = enrich_with_availability(picked, limit=per_part)
         except Exception as exc:
@@ -616,10 +630,11 @@ def suggest_parts_without_model(
         cards = []
         for p in picked:
             card = _to_final_card(p, part)
+            dev_label = appliance or (f"{brand.title()} device" if brand else "device")
             card.update(
                 {
                     "matched_part_type": part,
-                    "why_fits": f"Common {part.lower()} for a {appliance} with this problem.",
+                    "why_fits": f"Matching {part.lower()} in our catalog for your {dev_label}.",
                     "fit_note": "Check your model number before ordering.",
                     "verified_compatible": False,
                     "no_model_suggestion": True,
@@ -642,9 +657,9 @@ def suggest_parts_without_model(
     return out
 
 
-NO_MODEL_PICK_PROMPT = """You are checking search results from the online appliance parts store catalog for a customer who does NOT know their model number.
+NO_MODEL_PICK_PROMPT = """You are selecting matching catalog products for a customer who does NOT know their model number.
 
-Appliance: <<APPLIANCE>>
+Appliance / Device (may be "appliance"): <<APPLIANCE>>
 Brand the customer already gave (may be "none"): <<BRAND>>
 Part wanted: <<PART>>
 Customer's problem: <<SYMPTOM>>
@@ -652,12 +667,13 @@ Customer's problem: <<SYMPTOM>>
 Candidate products (JSON; each has "id", "title", "vendor", "product_type", "price"):
 <<CANDIDATES>>
 
-Select the candidates that are the wanted part for this kind of appliance.
-- The product must BE that part. A shared word in the title is not enough.
-- It must suit the appliance named above. Reject products whose title or type clearly says they are for a different kind of appliance. Keep products that do not name any appliance.
+Select the candidates that match the requested part:
+- The product must BE that part (e.g. if Part wanted is "washer", keep actual washers like "Sony WASHER 3MM DIAMETER", "Sony WASHER NYLON"). Reject accessories, manuals, or unrelated items that merely mention the word.
+- If a product's title explicitly names a DIFFERENT, incompatible appliance (e.g. "Dishwasher" when Appliance is "Refrigerator"), reject it.
+- IMPORTANT: If a candidate IS the requested part (like a mechanical washer, screw, cable, adapter, cord, bracket, or fuse) and does NOT explicitly say it's for a conflicting appliance, KEEP IT — universal/mechanical parts often do not name the device category in their title.
 - If a brand is given, keep ONLY products of that brand (check vendor and title). If the brand is "none", keep any brand.
 - Use only ids from the list. Order best match first, at most <<LIMIT>>.
-- If nothing qualifies, return an empty list. That is a correct answer.
+- Return an empty list only if none of the candidates actually match the wanted part and brand.
 
 Return ONLY valid JSON, no markdown:
 {"selected_ids": []}"""

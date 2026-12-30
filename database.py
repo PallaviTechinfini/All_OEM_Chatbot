@@ -787,6 +787,7 @@
 
 import json
 import logging
+import re
 import mysql.connector
 from contextlib import contextmanager
 from datetime import datetime, timezone, timedelta
@@ -1124,20 +1125,32 @@ def save_ai_call(
     response,
     tokens_input=0,
     tokens_output=0,
+    source=None,
+    site=None,
 ):
     tokens_total = tokens_input + tokens_output
+    source_val = (str(source or "").strip().lower() or "chatbot")[:64]
+    site_val = str(site or "").strip()
+    if not site_val and Config.has_active_shop():
+        try:
+            site_val = (Config.get_shopify_config().get("store") or "").strip()
+        except Exception:
+            site_val = ""
+    site_val = site_val[:128] or None
 
     with get_db() as (conn, cursor):
         cursor.execute(
             """INSERT INTO ai_calls
-               (session_id, message_id, created_at, call_type, model,
+               (session_id, message_id, created_at, call_type, source, site, model,
                 prompt, response, tokens_input, tokens_output, tokens_total)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (
                 session_id,
                 message_id,
                 _now(),
                 call_type,
+                source_val,
+                site_val,
                 model,
                 prompt,
                 response,
@@ -1646,3 +1659,199 @@ def save_chat_rating(session_id: str, rating: int, message_id=None):
                  updated_at = VALUES(updated_at)""",
             (session_id, message_id, rating, now, now),
         )
+
+
+def _parse_label_scan_row(raw_response: str) -> dict:
+    """Parse stored ai_calls.response for call_type='label_scan' into structured fields + status."""
+    raw = str(raw_response or "").strip()
+    if not raw:
+        return {
+            "status": "failed",
+            "error_kind": "empty",
+            "brand": "",
+            "model_number": "",
+            "appliance_type": "",
+            "error": "Empty AI response",
+        }
+
+    cleaned = raw
+    if cleaned.startswith("```"):
+        parts = cleaned.split("```")
+        if len(parts) >= 2:
+            cleaned = parts[1]
+            if cleaned.startswith("json"):
+                cleaned = cleaned[4:]
+            cleaned = cleaned.strip()
+
+    try:
+        parsed = json.loads(cleaned)
+    except Exception:
+        return {
+            "status": "failed",
+            "error_kind": "empty",
+            "brand": "",
+            "model_number": "",
+            "appliance_type": "",
+            "error": "Invalid AI JSON response",
+        }
+
+    if not isinstance(parsed, dict):
+        return {
+            "status": "failed",
+            "error_kind": "empty",
+            "brand": "",
+            "model_number": "",
+            "appliance_type": "",
+            "error": "Unexpected response format",
+        }
+
+    err = str(parsed.get("error") or "").strip()
+    if err:
+        ek = (
+            "limit"
+            if re.search(r"429|quota|rate.?limit|credit|billing|insufficient", err, re.I)
+            else "api"
+        )
+        return {
+            "status": "failed",
+            "error_kind": ek,
+            "brand": "",
+            "model_number": "",
+            "appliance_type": "",
+            "error": err,
+        }
+
+    brand = str(parsed.get("brand") or "").strip()
+    app_type = str(parsed.get("appliance_type") or "").strip()
+    raw_model = str(parsed.get("model_number") or "").strip()
+    model_number = (
+        re.sub(
+            r"^(MODEL|MOD|MODEL NO|MODEL NUMBER|MOD NO)[\s.:#-]*",
+            "",
+            raw_model,
+            flags=re.IGNORECASE,
+        )
+        .strip()
+        .upper()
+    )
+
+    ek = ""
+    if model_number:
+        status = "found"
+    elif brand or app_type:
+        status = "partial"
+    else:
+        status = "failed"
+        ek = "empty"
+        err = "No details extracted from label"
+
+    return {
+        "status": status,
+        "error_kind": ek,
+        "brand": brand,
+        "model_number": model_number,
+        "appliance_type": app_type,
+        "error": err,
+    }
+
+
+def get_label_scan_analytics(
+    range_: str, start=None, end=None, shop: str | None = None
+) -> dict:
+    """Return scan rows and KPI totals from ai_calls (call_type='label_scan') with source & site."""
+    _, threshold, upper = _bucket_expr(range_, start, end)
+    shop_filter = _normalize_shop_filter(shop)
+    if not shop_filter:
+        shop_sql, shop_params = "", ()
+    elif shop_filter == "_unassigned":
+        shop_sql = (
+            " AND COALESCE(NULLIF(s.shop, ''), '') = ''"
+            " AND COALESCE(NULLIF(ac.site, ''), '') = ''"
+        )
+        shop_params = ()
+    else:
+        store_dom = (
+            ((Config.SHOPIFY_STORES.get(shop_filter) or {}).get("store") or "")
+            .strip()
+            .lower()
+        )
+        if store_dom and store_dom != shop_filter:
+            shop_sql = (
+                " AND (LOWER(COALESCE(s.shop, '')) = %s"
+                " OR LOWER(COALESCE(ac.site, '')) IN (%s, %s))"
+            )
+            shop_params = (shop_filter, shop_filter, store_dom)
+        else:
+            shop_sql = (
+                " AND (LOWER(COALESCE(s.shop, '')) = %s"
+                " OR LOWER(COALESCE(ac.site, '')) = %s)"
+            )
+            shop_params = (shop_filter, shop_filter)
+
+    with get_db() as (conn, cursor):
+        cursor.execute(
+            f"""SELECT ac.id, ac.session_id, ac.created_at, ac.response,
+                       ac.source, ac.site, s.shop AS shop
+                FROM ai_calls ac
+                LEFT JOIN sessions s ON s.id = ac.session_id
+                WHERE ac.call_type = 'label_scan'
+                  AND DATE(ac.created_at) >= {threshold}
+                  AND DATE(ac.created_at) <= {upper}
+                  {shop_sql}
+                ORDER BY ac.created_at DESC, ac.id DESC
+                LIMIT 500""",
+            shop_params,
+        )
+        rows = cursor.fetchall() or []
+
+    scans = []
+    sessions_seen = set()
+    found_cnt = 0
+    partial_cnt = 0
+    failed_cnt = 0
+
+    for r in rows:
+        sid = str(r.get("session_id") or "").strip()
+        if sid:
+            sessions_seen.add(sid)
+        parsed = _parse_label_scan_row(r.get("response") or "")
+        st = parsed["status"]
+        if st == "found":
+            found_cnt += 1
+        elif st == "partial":
+            partial_cnt += 1
+        else:
+            failed_cnt += 1
+
+        sk = (r.get("shop") or "").strip().lower()
+        site_val = str(r.get("site") or "").strip()
+        if not site_val and sk:
+            cfg = Config.SHOPIFY_STORES.get(sk) or {}
+            site_val = (cfg.get("store") or "").strip() or sk
+        src_val = str(r.get("source") or "").strip().lower() or "unknown"
+
+        scans.append(
+            {
+                "id": r.get("id"),
+                "session_id": sid,
+                "source": src_val,
+                "site": site_val,
+                "shop": sk or "_unassigned",
+                "status": st,
+                "error_kind": parsed["error_kind"],
+                "brand": parsed["brand"],
+                "model_number": parsed["model_number"],
+                "appliance_type": parsed["appliance_type"],
+                "error": parsed["error"],
+                "created_at": _dt_str(r.get("created_at")),
+            }
+        )
+
+    return {
+        "total_scans": len(scans),
+        "unique_sessions": len(sessions_seen),
+        "model_found_count": found_cnt,
+        "partial_count": partial_cnt,
+        "failed_count": failed_cnt,
+        "scans": scans,
+    }

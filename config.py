@@ -165,6 +165,8 @@ class Config:
     SHOPIFY_STORES = {
         "spark": {
             "key": "spark",
+            "display_name": (os.getenv("SPARK_DISPLAY_NAME") or "Spark").strip(),
+            "short_name": (os.getenv("SPARK_SHORT_NAME") or os.getenv("SPARK_DISPLAY_NAME") or "Spark").strip(),
             "store": (os.getenv("SPARK_SHOPIFY_STORE") or "").strip(),
             "access_token": (os.getenv("SPARK_ACCESS_TOKEN") or "").strip(),
             "client_id": (os.getenv("SPARK_CLIENT_ID") or "").strip(),
@@ -185,6 +187,7 @@ class Config:
             "support_phone": (os.getenv("SPARK_SUPPORT_PHONE") or "").strip(),
             "support_url": (os.getenv("SPARK_SUPPORT_URL") or "").strip(),
             "order_url": (os.getenv("SPARK_ORDER_URL") or "").strip(),
+            "brand_label": (os.getenv("SPARK_DEFAULT_BRAND") or "").strip(),
             "default_brand": (os.getenv("SPARK_DEFAULT_BRAND") or "").strip().lower(),
             "theme": {
                 "primary": DEFAULT_PRIMARY_COLOR,
@@ -194,6 +197,8 @@ class Config:
         },
         "minal": {
             "key": "minal",
+            "display_name": (os.getenv("MINAL_DISPLAY_NAME") or "Minal").strip(),
+            "short_name": (os.getenv("MINAL_SHORT_NAME") or os.getenv("MINAL_DISPLAY_NAME") or "Minal").strip(),
             "store": (os.getenv("MINAL_SHOPIFY_STORE") or "").strip(),
             "access_token": (os.getenv("MINAL_ACCESS_TOKEN") or "").strip(),
             "client_id": (os.getenv("MINAL_CLIENT_ID") or "").strip(),
@@ -214,6 +219,7 @@ class Config:
             "support_phone": (os.getenv("MINAL_SUPPORT_PHONE") or "").strip(),
             "support_url": (os.getenv("MINAL_SUPPORT_URL") or "").strip(),
             "order_url": (os.getenv("MINAL_ORDER_URL") or "").strip(),
+            "brand_label": (os.getenv("MINAL_DEFAULT_BRAND") or "").strip(),
             "default_brand": (os.getenv("MINAL_DEFAULT_BRAND") or "").strip().lower(),
             "theme": {
                 "primary": MINAL_PRIMARY_COLOR,
@@ -229,6 +235,8 @@ class Config:
         },
         "sony": {
             "key": "sony",
+            "display_name": (os.getenv("SONY_DISPLAY_NAME") or "Sony").strip(),
+            "short_name": (os.getenv("SONY_SHORT_NAME") or os.getenv("SONY_DISPLAY_NAME") or "Sony").strip(),
             "store": (os.getenv("SONY_SHOPIFY_STORE") or "").strip(),
             "access_token": (os.getenv("SONY_ACCESS_TOKEN") or "").strip(),
             "client_id": (os.getenv("SONY_CLIENT_ID") or "").strip(),
@@ -249,7 +257,8 @@ class Config:
             "support_phone": (os.getenv("SONY_SUPPORT_PHONE") or "").strip(),
             "support_url": (os.getenv("SONY_SUPPORT_URL") or "").strip(),
             "order_url": (os.getenv("SONY_ORDER_URL") or "/pages/order-status").strip(),
-            "default_brand": (os.getenv("SONY_DEFAULT_BRAND") or "sony").strip().lower(),
+            "brand_label": (os.getenv("SONY_DEFAULT_BRAND") or "").strip(),
+            "default_brand": (os.getenv("SONY_DEFAULT_BRAND") or "").strip().lower(),
             "theme": {
                 "primary": _normalize_hex(
                     os.getenv("SONY_PRIMARY_COLOR"), DEFAULT_PRIMARY_COLOR
@@ -270,6 +279,8 @@ class Config:
         },
         "lenovo": {
             "key": "lenovo",
+            "display_name": (os.getenv("LENOVO_DISPLAY_NAME") or "Lenovo").strip(),
+            "short_name": (os.getenv("LENOVO_SHORT_NAME") or os.getenv("LENOVO_DISPLAY_NAME") or "Lenovo").strip(),
             "store": (os.getenv("LENOVO_SHOPIFY_STORE") or "").strip(),
             "access_token": (os.getenv("LENOVO_ACCESS_TOKEN") or "").strip(),
             "client_id": (os.getenv("LENOVO_CLIENT_ID") or "").strip(),
@@ -290,7 +301,8 @@ class Config:
             "support_phone": (os.getenv("LENOVO_SUPPORT_PHONE") or "").strip(),
             "support_url": (os.getenv("LENOVO_SUPPORT_URL") or "").strip(),
             "order_url": (os.getenv("LENOVO_ORDER_URL") or "/pages/track-order").strip(),
-            "default_brand": (os.getenv("LENOVO_DEFAULT_BRAND") or "lenovo").strip().lower(),
+            "brand_label": (os.getenv("LENOVO_DEFAULT_BRAND") or "").strip(),
+            "default_brand": (os.getenv("LENOVO_DEFAULT_BRAND") or "").strip().lower(),
             "theme": {
                 "primary": _normalize_hex(
                     os.getenv("LENOVO_PRIMARY_COLOR"), DEFAULT_PRIMARY_COLOR
@@ -379,10 +391,20 @@ class Config:
 
     @classmethod
     def get_store_brand(cls, shop_hint: str | None = None) -> str:
-        """Return fixed default brand for single-brand stores (e.g. 'sony', 'lenovo'), else ''."""
+        """Return fixed default brand (lowercase) for single-brand stores from .env, else ''."""
         key = cls.resolve_shop_key(shop_hint) if shop_hint else cls.get_active_shop_key()
         cfg = cls.SHOPIFY_STORES.get(key) if key else None
         return str((cfg or {}).get("default_brand") or "").strip().lower()
+
+    @classmethod
+    def get_store_brand_label(cls, shop_hint: str | None = None) -> str:
+        """Return display-cased fixed brand label (e.g. 'Sony', 'Lenovo') for single-brand stores, else ''."""
+        key = cls.resolve_shop_key(shop_hint) if shop_hint else cls.get_active_shop_key()
+        cfg = cls.SHOPIFY_STORES.get(key) if key else None
+        raw = str((cfg or {}).get("brand_label") or (cfg or {}).get("default_brand") or "").strip()
+        if not raw:
+            return ""
+        return raw.title() if raw.islower() else raw
 
     @classmethod
     def _has_admin_creds(cls, cfg: dict | None) -> bool:

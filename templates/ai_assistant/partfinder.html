@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;500;600;700;800;900&family=Raleway:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/partfinder.css', v=35) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/partfinder.css', v=36) }}">
     {% if STORE_THEME and not STORE_THEME.is_default %}
     <style id="pf-store-theme">
         :root,
@@ -228,7 +228,16 @@
                         </span>
                     </div>
                     <div class="pf-bar__id">
-                        <h2>Part Finder</h2>
+                        <div class="pf-bar__title-row">
+                            <h2>Part Finder</h2>
+                            {% if SINGLE_STORE_BRAND %}
+                            <span class="pf-brand-badge" id="pf-brand-badge" title="Store brand: {{ SINGLE_STORE_BRAND }}">
+                                <span class="pf-brand-badge__k">Brand</span>
+                                <span class="pf-brand-badge__sep" aria-hidden="true">|</span>
+                                <strong class="pf-brand-badge__v">{{ SINGLE_STORE_BRAND }}</strong>
+                            </span>
+                            {% endif %}
+                        </div>
                         <div class="pf-status" id="pf-status"><i></i><span>GENUINE PARTS</span></div>
                         <p class="pf-bar__sub" id="pf-bar-sub">{{ ACTIVE_SHOP_NAME or '' }}</p>
                     </div>
@@ -784,6 +793,7 @@
         }
         const ACTIVE_SHOP = detectActiveShop();
         const ACTIVE_SHOP_NAME = {{ACTIVE_SHOP_NAME | default ("") | tojson }};
+        const SINGLE_STORE_BRAND = {{SINGLE_STORE_BRAND | default ("") | tojson }};
         let SUPPORT_CONTACT_INFO = {{SUPPORT_CONTACT_INFO | default ({}) | tojson }};
         const ACTIVE_STORE_URL = ACTIVE_SHOP
             ? (SHOP_PUBLIC_URLS[ACTIVE_SHOP] || "").replace(/\/+$/, "")
@@ -853,6 +863,7 @@
             ];
 
             const chipsHtml = fields.map(f => {
+                if (f.key === "brand" && SINGLE_STORE_BRAND) return "";
                 let val = entities[f.key];
                 if (Array.isArray(val)) val = val.filter(Boolean).join(", ");
                 if (!val) return "";
@@ -3482,12 +3493,26 @@
             body.appendChild(optsWrap);
 
             // ---- Model-number question: Scan button + chips (Figma layout) ----
-            const _hasHelpOpt = opts.some(o => o.toLowerCase() === "where to find my model number?");
-            if (/model number/i.test(block.question || "") && _hasHelpOpt) {
+            const _hasWhereOpt = opts.some(o => String(o || "").trim().toLowerCase() === "where to find my model number?");
+            const _hasNoModelFallbackOpt = opts.some(o => {
+                const l = String(o || "").trim().toLowerCase();
+                return l === "i don't know my model number" || l === "other";
+            });
+            const _hasNonModelChoice = opts.some(o => {
+                const l = String(o || "").trim().toLowerCase();
+                return l === "yes" || l === "no" || l.startsWith("yes,") || l.startsWith("no,");
+            });
+            // popular model numbers = options that are not "Other" / "Where to find..." / "I don't know..."
+            const _popularModels = opts.filter(o => {
+                const l = String(o || "").trim().toLowerCase();
+                return l !== "other" && l !== "where to find my model number?" && l !== "i don't know my model number";
+            });
+            const _shouldRenderModelCard =
+                /\bmodel number\b/i.test(block.question || "") &&
+                !_hasNonModelChoice &&
+                (_hasWhereOpt || (_hasNoModelFallbackOpt && _popularModels.length === 0));
+            if (_shouldRenderModelCard) {
                 card.classList.add("qcard--model");   // CSS hides .qcard-options inside this card
-
-                // popular model numbers = options that are not "Other" / "Where to find..."
-                const _popularModels = opts.filter(o => {const l = o.toLowerCase(); return l !== "other" && l !== "where to find my model number?";});
 
                 const scanRow = document.createElement("div");
                 scanRow.className = "qcard-scan-row";
@@ -3534,9 +3559,9 @@
                     showToast("Please type your model number below.");
                 });
 
-                // replaces "Where to find my model number?" — only show if store has exploded plate diagrams for it
+                // replaces "Where to find my model number?" — only show when relevant & store has plate diagrams
                 const _hasPlateHelp = _currentAppliance ? Boolean(getModelImage(_currentAppliance)) : (getActiveModelData().length > 0);
-                if (_hasPlateHelp) {
+                if (_hasWhereOpt && _hasPlateHelp) {
                     addChip("Where’s the label?", () => {clearOtherActive(); openModelNumberPopup(_currentAppliance);});
                 }
 
@@ -4377,6 +4402,8 @@
                 if (chatState) formData.append("chat_state", chatState);
                 if (ACTIVE_SHOP) formData.append("shop", ACTIVE_SHOP);
                 if (NO_OVERRIDE_SHOP) formData.append("no_override", "1");
+                formData.append("source", "chatbot");
+                if (ACTIVE_STORE_URL) formData.append("site", ACTIVE_STORE_URL.replace(/^https?:\/\//i, ""));
                 const response = await fetch(`${BASE_URL}/extract-model-info`, {method: "POST", credentials: "include", body: formData});
                 if (localScanToken !== _activeSessionToken) return;
                 const data = await response.json();
@@ -4722,6 +4749,7 @@
         let editingEntity = "";
 
         function editDetectedEntity(field) {
+            if (field === "brand" && SINGLE_STORE_BRAND) return;
             editingEntity = field;
 
             const map = {

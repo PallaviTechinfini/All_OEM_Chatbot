@@ -42,7 +42,16 @@ def current_session_id():
 
 
 def log_ai_usage(
-    res, *, model, call_type, prompt="", response="", session_id=None, message_id=None
+    res,
+    *,
+    model,
+    call_type,
+    prompt="",
+    response="",
+    session_id=None,
+    message_id=None,
+    source=None,
+    site=None,
 ):
     """Save tokens of ONE OpenAI call into ai_calls. Never raises."""
     try:
@@ -72,6 +81,8 @@ def log_ai_usage(
             response=response,
             tokens_input=t_in,
             tokens_output=t_out,
+            source=source,
+            site=site,
         )
     except Exception as exc:
         logger.warning(f"log_ai_usage failed ({call_type}): {exc}")
@@ -677,6 +688,46 @@ def _shorten_diagnose_response(
     return result
 
 
+def _ensure_conversational_reply(
+    result: dict,
+    question_list_key: str,
+    entities: dict,
+    user_message: str,
+    *,
+    session_id: str | None = None,
+) -> dict:
+    """Ensure every turn with a question card includes a distinct friendly AI sentence above it."""
+    if not isinstance(result, dict):
+        return result
+    items = result.get(question_list_key) or []
+    if not items or not isinstance(items[0], dict):
+        return result
+    q_text = str(items[0].get("question") or "").strip()
+    resp = str(result.get("response") or "").strip()
+    if resp and resp.lower() != q_text.lower():
+        return result
+
+    pts = [str(p).strip() for p in (entities.get("part_type") or []) if str(p).strip()]
+    app = str(entities.get("appliance") or "").strip()
+    brand = str(entities.get("brand") or "").strip()
+    target = ", ".join(pts) or app or "right part"
+    fallback = f"I can help you find the {target}. Let's confirm your model details first so we match the exact fit."
+    result["response"] = short_reply(
+        "Write ONE short, warm, friendly conversational sentence (8-16 words) introducing the next question below. "
+        "Do NOT repeat the exact question text, and do NOT treat a part_type as a whole appliance when appliance is null.",
+        {
+            "user_message": user_message,
+            "brand": brand or None,
+            "appliance": app or None,
+            "part_type": pts or None,
+            "next_question": q_text,
+        },
+        session_id=session_id,
+        fallback=fallback,
+    )
+    return result
+
+
 def resolve_part_choice(
     held: list,
     new: list,
@@ -1213,7 +1264,7 @@ def out_of_scope_store_reply(
     ]
     raw_apps = [
         str(x).strip()
-        for x in (snap.get("appliances") or [])
+        for x in ((snap.get("collections") or []) + (snap.get("appliances") or []))
         if str(x).strip() and str(x).strip().lower() not in ("part", "other")
     ]
     raw_models = [
@@ -1311,6 +1362,227 @@ Return ONLY valid JSON:
             "question": "Explore what's available in our store:",
             "options": fallback_opts[:3],
         }
+
+
+def plan_store_category_search(
+    user_message: str,
+    requested_category: str,
+    *,
+    store_name: str,
+    store_collections: list[str] | None = None,
+    snapshot_categories: list[str] | None = None,
+    session_id: str | None = None,
+    model: str = "gpt-4o-mini",
+) -> dict:
+    """Use AI to understand the category the user asked for, match against the
+    store's real Shopify collections/categories, and propose title search terms."""
+    req = str(requested_category or "").strip()
+    collections = [str(c).strip() for c in (store_collections or []) if str(c).strip()]
+    extra_cats = [str(c).strip() for c in (snapshot_categories or []) if str(c).strip()]
+    fallback = {
+        "normalized_category": req.lower(),
+        "direct_match": False,
+        "search_terms": [req] if req else [],
+    }
+    if not req:
+        return fallback
+
+    prompt = f"""You analyze whether an online store sells products/parts for a category mentioned by a shopper.
+
+Store name: {store_name or "Shopify Store"}
+Store Shopify collections: {json.dumps(collections, ensure_ascii=False)}
+Other catalog category hints: {json.dumps(extra_cats[:15], ensure_ascii=False)}
+
+Shopper message: "{user_message}"
+Detected appliance / product category: "{req}"
+
+Tasks:
+1. Understand what product/appliance the shopper means (e.g. "washer" in a repair context means a clothes washing machine; "fridge" means refrigerator; "notebook" means laptop).
+2. Set "direct_match" to true ONLY if one of the Store Shopify collections or category hints clearly covers that exact product type (e.g. shopper asks for "television" and collection is "TV & Home Theater", or "notebook" and collection is "Laptop Parts"). If none clearly cover it, set "direct_match" to false.
+3. Provide 2 to 4 short Shopify product-title search keywords in "search_terms" (always including "{req}" plus its standard full/common name, e.g. ["washer", "washing machine"] or ["fridge", "refrigerator"]).
+
+Return ONLY valid JSON:
+{{"normalized_category": "...", "direct_match": false, "search_terms": []}}"""
+
+    try:
+        res = _call_openai(
+            prompt,
+            model=model,
+            temperature=0.0,
+            session_id=session_id,
+            call_type="category_check",
+        )
+        terms = [
+            str(t).strip()
+            for t in ((res or {}).get("search_terms") or [])
+            if str(t).strip()
+        ]
+        if req and req.lower() not in {t.lower() for t in terms}:
+            terms.insert(0, req)
+        return {
+            "normalized_category": str((res or {}).get("normalized_category") or req).strip().lower(),
+            "direct_match": bool((res or {}).get("direct_match")),
+            "search_terms": terms[:4] if terms else [req],
+        }
+    except Exception as exc:
+        logger.warning(f"plan_store_category_search failed: {exc}")
+        return fallback
+
+
+def verify_store_category_match(
+    user_message: str,
+    requested_category: str,
+    *,
+    store_name: str,
+    store_collections: list[str] | None = None,
+    matched_products: list[dict] | None = None,
+    session_id: str | None = None,
+    model: str = "gpt-4o-mini",
+) -> str:
+    """Use AI to inspect Shopify backend product titles returned for `search_terms`
+    and classify how this store carries `requested_category`:
+      - 'appliance': store actually sells that appliance/device (or appliance-specific parts)
+      - 'part_only': store does NOT sell that appliance, but sells mechanical/component parts by that name (e.g. 'Sony WASHER 3MM' on an electronics store)
+      - 'not_sold' : store carries neither, or the user's symptoms describe an unsupported appliance
+    """
+    products = matched_products or []
+    if not products:
+        return "not_sold"
+
+    sample_hits = [
+        {"title": p.get("title") or "", "product_type": p.get("product_type") or ""}
+        for p in products[:12]
+        if p.get("title")
+    ]
+    if not sample_hits:
+        return "not_sold"
+
+    prompt = f"""You are classifying how a Shopify store relates to a category word mentioned by a shopper, using the store's real backend search results.
+
+Store name: {store_name or "Shopify Store"}
+Store Shopify collections: {json.dumps(store_collections or [], ensure_ascii=False)}
+Shopper message: "{user_message}"
+Detected category word: "{requested_category}"
+
+Products returned by searching this store's Shopify catalog (trust product titles over generic product_type labels):
+{json.dumps(sample_hits, ensure_ascii=False)}
+
+Choose ONE "role":
+- "appliance": One or more returned titles confirm the store genuinely sells that appliance/device itself or parts made for that appliance (e.g. "Front Load Washer", "Washing Machine Drain Pump", "Laundry Dryer Element").
+- "part_only": The store's collections and returned titles show it does NOT sell that whole appliance, and instead "{requested_category}" in this store is a component/part name (for example: an electronics/TV/audio store returning "WASHER 3MM DIAMETER", "WASHER NYLON", "WASHER (STEEL)"), AND the shopper did NOT report a whole-appliance symptom like leaking water, not draining, or not spinning.
+- "not_sold": Returned hits do not serve what the user asked for, OR the user clearly described a whole-appliance problem (such as "washer not draining", "washer leaking water", "dryer not heating") for an appliance this store clearly does not sell.
+
+Return ONLY valid JSON:
+{{"role": "appliance | part_only | not_sold", "reason": "short 1-line reason"}}"""
+
+    try:
+        res = _call_openai(
+            prompt,
+            model=model,
+            temperature=0.0,
+            session_id=session_id,
+            call_type="category_check",
+        )
+        role = str((res or {}).get("role") or "").strip().lower()
+        if role not in ("appliance", "part_only", "not_sold"):
+            role = "appliance"
+        logger.info(
+            f"verify_store_category_match store='{store_name}' req='{requested_category}' "
+            f"hits={len(sample_hits)} -> role={role} ({(res or {}).get('reason', '')})"
+        )
+        return role
+    except Exception as exc:
+        logger.warning(f"verify_store_category_match failed: {exc}")
+        return "appliance"  # fail open on transient AI error
+
+
+def verify_suggested_models_match_query(
+    candidates: list[dict],
+    *,
+    user_message: str = "",
+    appliance: str = "",
+    part_types: list[str] | None = None,
+    brand: str = "",
+    session_id: str | None = None,
+    model: str = "gpt-4o-mini",
+) -> list[str]:
+    """Keep only candidate sample models whose title, category, and linked parts truly match the user's query."""
+    if not candidates:
+        return []
+
+    by_norm: dict[str, dict] = {}
+    compact: list[dict] = []
+    for c in candidates[:8]:
+        sku = str(c.get("sku") or "").strip()
+        if not sku:
+            continue
+        norm = re.sub(r"[^A-Za-z0-9]", "", sku).upper()
+        if not norm or norm in by_norm:
+            continue
+        by_norm[norm] = c
+        compact.append(
+            {
+                "sku": sku,
+                "title": str(c.get("title") or "")[:140],
+                "category": str(c.get("subcate") or ""),
+                "matched_parts": [str(p)[:100] for p in (c.get("matched_parts") or [])[:4]],
+            }
+        )
+
+    if not compact:
+        return []
+
+    req_pts = [str(p).strip() for p in (part_types or []) if str(p).strip()]
+    prompt = f"""You are validating suggested appliance/device model numbers before showing them as quick-pick buttons to a shopper.
+
+CUSTOMER QUERY: "{user_message}"
+KNOWN ENTITIES:
+- brand: {brand or "unknown"}
+- appliance/device: {appliance or "unknown"}
+- requested part_types: {json.dumps(req_pts)}
+
+CANDIDATE MODELS IN STORE CATALOG:
+{json.dumps(compact, indent=2)}
+
+TASK:
+Decide which candidate model SKUs genuinely match what the customer actually asked for (at most 3).
+
+STRICT REJECTION RULES:
+1. Check BOTH the model's `title` / `category` AND its `matched_parts`.
+2. Pay close attention to CUSTOMER QUERY phrasing: phrases like "problem in washer", "washer problem", "washer issue", or "washer won't start" mean a whole washing-machine appliance unless the customer explicitly asks for a mechanical fastener/spacer washer (for example "3mm washer", "0.5mm washer", "nylon washer", "flat washer", "spacer", "shim", or a hardware part SKU). REJECT TV, projector, Blu-ray player, camera, audio, or printer models whose only match is a small mechanical hardware/shim washer (such as "12EA=1PC WASHER (T 0.5)", "WASHER, 3MM", or "WASHER (STEEL)").
+3. If `appliance/device` is known, REJECT models belonging to a different appliance/device type.
+4. If `requested part_types` is non-empty, REJECT models whose `matched_parts` are empty or unrelated to what the customer meant.
+5. Never invent SKUs. If NO candidate truly matches what the customer meant, return `approved_skus: []` so the shopper is simply asked to enter or scan their own model number.
+
+Return ONLY valid JSON:
+{{"approved_skus": ["SKU1"], "reason": "short 1-line reason"}}"""
+
+    try:
+        res = _call_openai(
+            prompt,
+            model=model,
+            temperature=0.0,
+            session_id=session_id,
+            call_type="sample_model_verify",
+        )
+        raw_skus = (res or {}).get("approved_skus") or []
+        approved: list[str] = []
+        seen: set[str] = set()
+        for raw in raw_skus:
+            norm = re.sub(r"[^A-Za-z0-9]", "", str(raw or "")).upper()
+            if norm in by_norm and norm not in seen:
+                seen.add(norm)
+                approved.append(str(by_norm[norm]["sku"]).strip())
+            if len(approved) >= 3:
+                break
+        logger.info(
+            f"verify_suggested_models_match_query q={user_message!r} app={appliance!r} pts={req_pts!r} "
+            f"candidates={[c['sku'] for c in compact]} -> approved={approved} ({(res or {}).get('reason', '')})"
+        )
+        return approved
+    except Exception as exc:
+        logger.warning(f"verify_suggested_models_match_query failed: {exc}")
+        return []
 
 
 def unverified_model_reply(
@@ -1541,22 +1813,38 @@ def suggest_other_parts(
     symptom: str,
     already_shown: list,
     *,
+    store_name: str = "",
+    store_collections: list[str] | None = None,
+    store_part_types: list[str] | None = None,
     session_id: str | None = None,
     model: str = "gpt-4o-mini",
 ) -> list[str]:
-    """2-3 OTHER parts for this appliance when the customer asks for more."""
-    valid = APPLIANCE_PART_COMPATIBILITY.get((appliance or "").strip().lower())
-    valid_str = json.dumps(sorted(valid)) if valid else "any standard part"
-    prompt = f"""You are an appliance repair expert.
+    """2-3 OTHER parts for this device/store when the customer asks for more."""
+    app_clean = (appliance or "").strip()
+    valid = APPLIANCE_PART_COMPATIBILITY.get(app_clean.lower()) if app_clean else None
+    valid_str = json.dumps(sorted(valid)) if valid else "any part sold by this store"
+    cats_list = [
+        str(x).strip()
+        for x in (list(store_collections or []) + list(store_part_types or []))
+        if str(x).strip() and str(x).strip().lower() not in ("part", "parts", "nla", "other")
+    ]
+    store_block = (
+        f"Store: {store_name or brand or 'this store'}\n"
+        f"Actual categories/part types sold in this store: {json.dumps(cats_list[:15], ensure_ascii=False)}\n"
+        if (store_name or cats_list)
+        else ""
+    )
+    prompt = f"""You are a helpful OEM parts specialist.
 
-Appliance: {appliance}
+{store_block}Device / Appliance: {app_clean or "unspecified device"}
 Brand: {brand or "unknown"}
 Problem (may be empty): {symptom or "not stated"}
 Parts already shown to the customer: {json.dumps(already_shown)}
 
-The customer asked for MORE parts. List 2 or 3 OTHER parts that people commonly replace on this appliance (most relevant to the problem if one is stated).
+The customer asked for MORE / OTHER parts available in this store. List 2 or 3 OTHER part types that actually exist in this store and fit the device/brand above.
 - Never repeat a part already shown, or the same part under another name.
-- Every part must really exist on a {appliance}. Reference list: {valid_str}
+- Ground your suggestions in the store's actual categories/part types and brand above — NEVER assume a washing-machine appliance just because "washer" appeared in already_shown if the store or device is electronics/TV/audio/IT.
+- Every part must really make sense for {app_clean or (brand + ' store catalog')}. Reference list: {valid_str}
 - Short names in title case, as a store would list them. No brands, models or prices.
 
 Return ONLY JSON: {{"parts": []}}"""
@@ -1849,7 +2137,21 @@ OUTPUT FORMAT (JSON only, no markdown):
             result["entities"].get("part_type")
         )
 
+    # Enforce verified sample_models + model_options_suffix whenever asking for model number
+    if not model_number_known and not model_unavailable:
+        expected_model_opts = (
+            sample_models + model_options_suffix if sample_models else model_options_suffix
+        )
+        for q_obj in result.get("questions") or []:
+            if isinstance(q_obj, dict) and re.search(
+                r"\bmodel\s*(?:number|#)?\b", str(q_obj.get("question") or ""), re.I
+            ):
+                q_obj["options"] = list(expected_model_opts)
+
     result = _shorten_diagnose_response(result, memory)
+    result = _ensure_conversational_reply(
+        result, "questions", entities, user_message, session_id=session_id
+    )
     return _sanitize_ai_brand(result, memory, user_message)
 
 
@@ -2012,15 +2314,18 @@ PRIORITY RULES (check in order):
    - Provide real part type options relevant to the appliance (if known).
    - Always include "Other" as last option.
 4. If part_type is known but model_number is missing → ask for model_number only.
-   - Options MUST be: {sample_model_str}
+   - Options MUST be EXACTLY: {sample_model_str}
+   - Write a natural, warm, friendly conversational sentence in "response" tailored to what the customer actually said and why the model number helps. Vary wording naturally; never copy canned boilerplate and never repeat suggestions[0].question verbatim.
+   - If entities.appliance is null, NEVER call a part_type (such as "washer" or "switch") the appliance (never say "model number of your washer" when appliance is null — say "What is your model number?" or "What is the model number of your device?" in suggestions[0].question).
 5. If only brand or appliance is known → ask one focused follow-up question.
    - Ask for model_number first if appliance is known.
 
 {no_model_block}
 QUESTION RULES:
 - Ask only for MISSING information. Never re-ask what's already in memory.
-- Each question MUST have 3–5 options + "Other" always last. Do NOT include a "Skip" option — every question must be answered.
+- Except when asking for model_number (where you MUST output the exact options array {sample_model_str} verbatim, with NO invented model numbers), each question MUST have 3–5 options + "Other" always last. Do NOT include a "Skip" option — every question must be answered.
 - When asking for model_number, use this exact options format: {sample_model_str}
+- NEVER leave "response" empty and NEVER set "response" equal to suggestions[0].question — "response" must be a friendly conversational sentence talking to the user, and "suggestions[0].question" is the short card question below it.
 - NEVER ask about symptoms, issues, or problems.
 - NEVER use placeholder options like "Option 1" or "ABC123".
 
@@ -2035,7 +2340,7 @@ ENTITY EXTRACTION — part_type is ALWAYS an array:
 OUTPUT (JSON only, no markdown):
 {{
   "stage": "refine | show_products",
-  "response": "Helpful short message to the user",
+  "response": "One warm, natural, friendly sentence tailored to the customer's query (distinct from suggestions[0].question)",
   "suggestions": [
     {{"question": "...", "options": ["...", "...", "...", "Other"]}}
   ],
@@ -2121,6 +2426,20 @@ OUTPUT (JSON only, no markdown):
             result["entities"].get("part_type")
         )
 
+    # Enforce verified sample_models + model_options_suffix whenever asking for model number
+    if not _known_model and not model_unavailable:
+        expected_model_opts = (
+            sample_models + model_options_suffix if sample_models else model_options_suffix
+        )
+        for sug in result.get("suggestions") or []:
+            if isinstance(sug, dict) and re.search(
+                r"\bmodel\s*(?:number|#)?\b", str(sug.get("question") or ""), re.I
+            ):
+                sug["options"] = list(expected_model_opts)
+
+    result = _ensure_conversational_reply(
+        result, "suggestions", entities, user_message, session_id=session_id
+    )
     return _sanitize_ai_brand(result, memory, user_message)
 
 

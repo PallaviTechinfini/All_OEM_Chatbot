@@ -1274,7 +1274,8 @@ def _get_product_events(
                 f"""SELECT COALESCE(NULLIF(pe.product_id, ''), 'unknown') AS product_id,
                            {shop_group_expr} AS row_shop,
                            COUNT(*) AS cnt,
-                           MAX(pe.created_at) AS last_event_at
+                           MAX(pe.created_at) AS last_event_at,
+                           MAX(pe.session_id) AS sample_sid
                     FROM product_events pe
                     LEFT JOIN sessions s ON s.id = pe.session_id
                     WHERE pe.event_type = %s
@@ -1288,19 +1289,44 @@ def _get_product_events(
             )
             grouped_rows = cursor.fetchall() or []
 
-        cursor.execute(
-            f"""SELECT m.products, s.shop AS shop
-                FROM messages m
-                LEFT JOIN sessions s ON s.id = m.session_id
-                WHERE m.products IS NOT NULL AND m.products <> '[]'
-                  AND DATE(m.created_at) >= DATE_SUB({threshold}, INTERVAL 1 DAY)
-                  AND DATE(m.created_at) <= {upper}
-                  {msg_shop_sql}
-                ORDER BY m.id DESC
-                LIMIT 5000""",
-            msg_shop_params,
-        )
-        lookup = _build_product_lookup(cursor.fetchall())
+        if not grouped_rows:
+            lookup = {}
+        elif not q_norm:
+            sample_sids = list(
+                dict.fromkeys(
+                    str(r.get("sample_sid") or "").strip()
+                    for r in grouped_rows
+                    if r.get("sample_sid")
+                )
+            )
+            if sample_sids:
+                sid_placeholders = ", ".join(["%s"] * len(sample_sids))
+                cursor.execute(
+                    f"""SELECT m.products, s.shop AS shop
+                        FROM messages m
+                        LEFT JOIN sessions s ON s.id = m.session_id
+                        WHERE m.session_id IN ({sid_placeholders})
+                          AND m.products IS NOT NULL AND m.products <> '[]'
+                        ORDER BY m.id DESC""",
+                    tuple(sample_sids),
+                )
+                lookup = _build_product_lookup(cursor.fetchall())
+            else:
+                lookup = {}
+        else:
+            cursor.execute(
+                f"""SELECT m.products, s.shop AS shop
+                    FROM messages m
+                    LEFT JOIN sessions s ON s.id = m.session_id
+                    WHERE m.products IS NOT NULL AND m.products <> '[]'
+                      AND DATE(m.created_at) >= DATE_SUB({threshold}, INTERVAL 1 DAY)
+                      AND DATE(m.created_at) <= {upper}
+                      {msg_shop_sql}
+                    ORDER BY m.id DESC
+                    LIMIT 1000""",
+                msg_shop_params,
+            )
+            lookup = _build_product_lookup(cursor.fetchall())
 
     items = []
     for row in grouped_rows:
@@ -1309,11 +1335,12 @@ def _get_product_events(
         shop_label, shop_color = _shop_meta(row_shop or "_unassigned")
         details = _product_details(lookup, pid)
         if q_norm:
+            det_map = details or {}
             hay = " ".join(
                 [
                     str(pid),
-                    str(details.get("sku") or ""),
-                    str(details.get("title") or ""),
+                    str(det_map.get("sku") or ""),
+                    str(det_map.get("title") or ""),
                     str(shop_label if row_shop else ""),
                     str(row_shop),
                 ]
@@ -1650,7 +1677,7 @@ def get_sessions_for_bucket(
     shop=None,
     *,
     page: int = 1,
-    page_size: int = 20,
+    page_size: int = 10,
     sort: str = "latest",
     min_messages_gt: int | None = None,
     intent: str | None = None,
@@ -2028,7 +2055,7 @@ def get_label_scan_analytics(
     shop: str | None = None,
     *,
     page: int = 1,
-    page_size: int = 25,
+    page_size: int = 10,
     sort: str = "latest",
     status: str = "all",
     source: str = "all",

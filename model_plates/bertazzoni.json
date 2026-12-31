@@ -1,0 +1,42 @@
+[
+  {
+    "id": "cooktops",
+    "category": "Cooktops",
+    "image": "https://cdn.shopify.com/s/files/1/0581/7974/8028/files/Cooktop_Model_Guide.png?v=1712050881"
+  },
+  {
+    "id": "dishwashers",
+    "category": "Dishwashers",
+    "image": "https://cdn.shopify.com/s/files/1/0581/7974/8028/files/Dishwasher_0009.jpg?v=1712049673"
+  },
+  {
+    "id": "hoods",
+    "category": "Hoods",
+    "image": "https://cdn.shopify.com/s/files/1/0581/7974/8028/files/Range_0002.jpg?v=1712050574"
+  },
+  {
+    "id": "ovens",
+    "category": "Ovens",
+    "image": "https://cdn.shopify.com/s/files/1/0581/7974/8028/files/Oven_0003.jpg?v=1712050742"
+  },
+  {
+    "id": "ranges",
+    "category": "Ranges",
+    "image": "https://cdn.shopify.com/s/files/1/0581/7974/8028/files/Range_0002.jpg?v=1712050574"
+  },
+  {
+    "id": "refrigerators-bottom",
+    "category": "Refrigerators, bottom",
+    "image": "https://cdn.shopify.com/s/files/1/0581/7974/8028/files/0008.jpg?v=1712050224"
+  },
+  {
+    "id": "refrigerators-side",
+    "category": "Refrigerators, side",
+    "image": "https://cdn.shopify.com/s/files/1/0581/7974/8028/files/Refrigerator_0007.jpg?v=1712049883"
+  },
+  {
+    "id": "warming-drawers",
+    "category": "Warming Drawers",
+    "image": "https://cdn.shopify.com/s/files/1/0581/7974/8028/files/Warming_drawers_0005.jpg?v=1712050661"
+  }
+]

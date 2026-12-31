@@ -32,6 +32,7 @@ BRAND_LIST = {
     "audiovox",
     "avanti",
     "beko",
+    "bertazzoni",
     "bosch",
     "bose",
     "braun",

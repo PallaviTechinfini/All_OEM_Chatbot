@@ -77,6 +77,8 @@ from shopify_service import (
     _norm_sku,
     check_part_model_compatibility,
     search_by_part_number,
+    is_generic_part_type,
+    clean_real_part_type,
 )
 from entities import (
     DEFAULT_MEMORY,
@@ -199,7 +201,7 @@ app.config.update(
 
 db.init_db()  # create tables on startup if they don't exist
 _CORS_ORIGINS = [
-    "https://3cf0-150-129-146-122.ngrok-free.app",
+    "https://d18d-150-129-146-122.ngrok-free.app",
     "http://127.0.0.1:5000",
     "http://localhost:5000",
     "http://127.0.0.1:4040",
@@ -632,10 +634,12 @@ def _build_welcome_starters(
         avoid_queries=avoid_queries,
         session_id=session.get("session_id"),
     )
-    if snapshot and "plate_categories" in snapshot:
-        data["plate_categories"] = snapshot.get("plate_categories")
+    if Config.has_active_shop():
+        data["plate_categories"] = [
+            p["Category"] for p in Config.get_store_model_plates() if p.get("Category")
+        ]
     else:
-        data["plate_categories"] = [] if Config.has_active_shop() else None
+        data["plate_categories"] = None
     data["domain_key"] = domain_key
     _WELCOME_STARTERS_CACHE[domain_key] = data
 
@@ -767,6 +771,7 @@ def partfinder_page(raw_text=None):
         DEFAULT_SHOP=Config.get_active_shop_key(),
         ACTIVE_SHOP_NAME=(get_shop_display_name() if Config.has_active_shop() else ""),
         SINGLE_STORE_BRAND=(Config.get_store_brand_label() if Config.has_active_shop() else ""),
+        STORE_MODEL_PLATES=(Config.get_store_model_plates() if Config.has_active_shop() else []),
         SUPPORT_CONTACT_INFO=(Config.get_support_contact() if Config.has_active_shop() else {}),
         SHOP_PUBLIC_URLS=Config.get_public_shop_urls(),
         SHOP_OVERRIDES=({} if _no_override else Config.get_shop_overrides()),
@@ -954,8 +959,8 @@ def model_plate_locations():
 @app.route("/part-guide")
 def part_guide():
     pt = (request.args.get("part_type") or "").strip()
-    if not pt:
-        return jsonify({"description": "", "steps": []}), 400
+    if not pt or is_generic_part_type(pt):
+        return jsonify({"description": "", "steps": []}), 400 if not pt else 200
     # The conversation's detected entities live server-side in the session, so use
     # them when the client didn't send (or sent an empty) appliance/brand/model.
     ent = (session.get("memory") or {}).get("entities") or {}
@@ -1060,6 +1065,8 @@ def _support_contact_block() -> str:
         lines.append(f"📧 **Email:** {sc['email']}")
     if sc.get("url"):
         lines.append(f"🔗 **Contact Us:** {sc['url']}")
+    if sc.get("order_url"):
+        lines.append(f"📦 **Track Order:** {sc['order_url']}")
     return "\n".join(lines) or "Please reach out through our store contact page."
 
 
@@ -1096,7 +1103,7 @@ def _build_unverified_model_response(
     has_plate_guide = False
     try:
         if Config.has_active_shop():
-            has_plate_guide = bool((get_store_catalog_snapshot() or {}).get("plate_categories"))
+            has_plate_guide = bool(Config.get_store_model_plates())
         else:
             has_plate_guide = True
     except Exception:
@@ -1188,7 +1195,7 @@ def _other_part_types(parts: list, exclude: list | None = None, limit: int = 5) 
     skip = {str(x).strip().lower() for x in (exclude or [])}
     out: list = []
     for p in parts or []:
-        pt = str(p.get("part_type") or "").strip()
+        pt = clean_real_part_type(p.get("part_type"))
         if pt and pt.lower() not in skip and pt not in out:
             out.append(pt)
     return out[:limit]
@@ -1486,10 +1493,18 @@ def _handle_other_model_parts(
 
     other_raw = [dict(p) for p in fetched if not _matches_excluded(p)][:20]
     enriched = resolve_nla_substitutes(enrich_with_availability(other_raw)) if other_raw else []
-    for p in enriched:
-        pt = str(p.get("part_type") or "").strip() or "Other Parts"
-        p["matched_part_type"] = pt
-        p["matched_part_types"] = [pt]
+    real_pts = [clean_real_part_type(p.get("part_type")) for p in enriched]
+    has_real_categories = any(real_pts)
+    for p, real_pt in zip(enriched, real_pts):
+        if has_real_categories:
+            pt = real_pt or "Other Compatible Parts"
+            p["matched_part_type"] = pt
+            p["matched_part_types"] = [pt]
+        else:
+            # Store has no real part categories (only Shopify labels like "Part With Model"):
+            # leave ungrouped so the UI renders clean flat cards instead of fake section headers.
+            p["matched_part_type"] = ""
+            p["matched_part_types"] = []
 
     causes_grouped, final_products, _ = _reconcile_and_prune(entities, enriched, [])
     available_types = list(
@@ -1903,7 +1918,7 @@ def generate_part_guide(
     """AI-generated, part-specific (description, steps). Nothing hardcoded.
     Cached per part type + appliance (or model when the appliance is unknown)."""
     part_type = (part_type or "").strip()
-    if not part_type:
+    if not part_type or is_generic_part_type(part_type):
         return "", []
 
     appliance = (appliance or "").strip()
@@ -3778,9 +3793,10 @@ def _chat_core():
                     part_types=chosen_pts,
                     user_message=user_message,
                 )
+                _has_plate_help = (not Config.has_active_shop()) or bool(Config.get_store_model_plates())
                 _m_suffix = (
                     ["Where to find my model number?", "Other"]
-                    if _ents_current.get("appliance")
+                    if (_ents_current.get("appliance") and _has_plate_help)
                     else ["Other"]
                 )
                 _suggs = [

@@ -630,12 +630,43 @@ def _build_named_tags(tags: list) -> dict:
     return named
 
 
+_GENERIC_PRODUCT_TYPES = frozenset(
+    {
+        "part",
+        "parts",
+        "nla",
+        "model",
+        "part with model",
+        "part with model nla",
+        "other",
+        "other parts",
+        "compatible parts",
+        "other compatible parts",
+    }
+)
+
+
+def is_generic_part_type(value: str | None) -> bool:
+    """True for internal Shopify record/status labels rather than real part categories."""
+    norm = re.sub(r"[-_\s]+", " ", str(value or "")).strip().lower()
+    return not norm or norm in _GENERIC_PRODUCT_TYPES
+
+
+def clean_real_part_type(value: str | None) -> str:
+    """Return a customer-facing part category, or '' for generic Shopify labels."""
+    text = str(value or "").strip()
+    return "" if is_generic_part_type(text) else text
+
+
 def _extract_part_type(named_tags: dict, hit: dict) -> str:
-    """Return a plain string part_type from named_tags.webcat / product_type."""
-    value = (named_tags or {}).get("webcat") or hit.get("product_type") or ""
-    if isinstance(value, list):
-        return next((v for v in value if v), "") or ""
-    return value or ""
+    """Return a customer-facing part_type from named_tags.webcat or non-generic product_type."""
+    webcat = (named_tags or {}).get("webcat")
+    candidates = list(webcat) if isinstance(webcat, list) else ([webcat] if webcat else [])
+    for candidate in candidates:
+        cleaned = clean_real_part_type(candidate)
+        if cleaned:
+            return cleaned
+    return clean_real_part_type((hit or {}).get("product_type"))
 
 
 def _extract_media_url(obj: dict | None) -> str:
@@ -2797,8 +2828,8 @@ def get_store_catalog_snapshot() -> dict:
             continue
         title = str(p.get("title") or "").strip()
         vendor = str(p.get("vendor") or "").strip()
-        wc = str(p.get("part_type") or "").strip()
-        if wc and wc.lower() not in ("part", "other", "nla"):
+        wc = clean_real_part_type(p.get("part_type"))
+        if wc:
             part_types_seen.setdefault(wc.lower(), wc)
             plate_tag_corpus.append(wc)
         if title:

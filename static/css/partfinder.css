@@ -4399,7 +4399,7 @@ body.hide-pricing .pf-card__actions {
     height: 34px;
     border-radius: 9px;
     background: var(--fg-red);
-    color: #fff;
+    color: var(--fg-red-ink, #fff);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -4577,7 +4577,7 @@ body.hide-pricing .pf-card__actions {
     height: 44px;
     border-radius: 12px;
     background: var(--fg-red);
-    color: #fff;
+    color: var(--fg-red-ink, #fff);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -5330,7 +5330,7 @@ body.hide-pricing .pf-card__actions {
     padding: 0 6px;
     border-radius: 10px;
     background: var(--fg-red);
-    color: #fff;
+    color: var(--fg-red-ink, #fff);
     font-size: 11px;
     font-weight: 700;
     text-align: center;
@@ -5948,12 +5948,14 @@ body.hide-pricing .pf-card__actions {
 
 #chat-section .pfx-btn--buy {
     background: var(--fg-red);
-    border-color: var(--fg-red);
-    color: #fff;
+    border-color: var(--fg-red-line, var(--fg-red));
+    color: var(--fg-red-ink, #fff);
 }
 
 #chat-section .pfx-btn--buy:hover {
     background: var(--fg-red-dark, #B01800);
+    border-color: var(--fg-red-dark, #B01800);
+    color: #fff;
 }
 
 #chat-section .pfx-btn[disabled] {

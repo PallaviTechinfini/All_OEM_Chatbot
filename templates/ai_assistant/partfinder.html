@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;500;600;700;800;900&family=Raleway:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/partfinder.css', v=36) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/partfinder.css', v=37) }}">
     {% if STORE_THEME and not STORE_THEME.is_default %}
     <style id="pf-store-theme">
         :root,
@@ -526,8 +526,7 @@
                                                     aria-hidden="true"></i><span>Use my phone</span></button>
                                         </div>
                                     </div>
-                                    {% set _plate_cats = (WELCOME_STARTERS or {}).get("plate_categories") %}
-                                    {% set _hide_where_plate = (_plate_cats is not none) and (_plate_cats | length == 0) %}
+                                    {% set _hide_where_plate = (DEFAULT_SHOP and (not STORE_MODEL_PLATES or (STORE_MODEL_PLATES | length == 0))) %}
                                     <button type="button" class="pf-w-link" id="welcome-where-btn" {% if _hide_where_plate %}hidden style="display:none"{% endif %}><i
                                             class="pf-ic pf-ic--info" style="--s:18px"
                                             aria-hidden="true"></i><span>Where's the model plate on my
@@ -565,7 +564,8 @@
                                         {% endif %}
                                     </div>
                                 </div>
-                                <div class="pf-w-order">
+                                {% set _order_help_url = (SUPPORT_CONTACT_INFO or {}).get("order_url") or "" %}
+                                <div class="pf-w-order" {% if not _order_help_url %}hidden style="display:none"{% endif %}>
                                     <span>Question about an order, return or billing?</span>
                                     <button type="button" class="pf-w-link pf-w-link--sm"
                                         id="welcome-order-btn"><span>Order help</span><i class="pf-ic pf-ic--arrow"
@@ -729,8 +729,7 @@
         });
         const welcomeOrderBtn = document.getElementById("welcome-order-btn");
         if (welcomeOrderBtn) welcomeOrderBtn.addEventListener("click", () => {
-            const orderUrl = (SUPPORT_CONTACT_INFO && SUPPORT_CONTACT_INFO.order_url)
-                || (ACTIVE_STORE_URL ? `${ACTIVE_STORE_URL}/pages/track-order` : "");
+            const orderUrl = (SUPPORT_CONTACT_INFO && SUPPORT_CONTACT_INFO.order_url) || "";
             if (orderUrl) window.open(orderUrl, "_blank", "noopener");
         });
         [welcomeTypeBtn, welcomeDescribeBtn].forEach(btn => {
@@ -760,6 +759,7 @@
             else if (raw.includes("minal")) matched = "minal";
             else if (raw.includes("sony")) matched = "sony";
             else if (raw.includes("lenovo")) matched = "lenovo";
+            else if (raw.includes("bertazzoni") || raw.includes("simplykitchenparts")) matched = "bertazzoni";
             else {
                 for (const [key, pubUrl] of Object.entries(SHOP_PUBLIC_URLS || {})) {
                     if (raw === key.toLowerCase()) { matched = key; break; }
@@ -1051,6 +1051,7 @@
 
         /* ========================= STARTER SUGGESTION CHIPS ========================= */
         const STORE_DOMAIN_KEY = {{ STORE_DOMAIN_KEY | default ("") | tojson }};
+        const STORE_MODEL_PLATES = {{ STORE_MODEL_PLATES | default ([]) | tojson }};
         const PF_WELCOME_CACHE_STORAGE = "pf_welcome_starters_v1";
         window.PF_WELCOME_STARTERS = {{ WELCOME_STARTERS | default (None) | tojson }};
         let _welcomeFetchInFlight = null;
@@ -1089,12 +1090,10 @@
         }
 
         function getActiveModelData() {
-            const raw = (window.PF_WELCOME_STARTERS && "plate_categories" in window.PF_WELCOME_STARTERS)
-                ? window.PF_WELCOME_STARTERS.plate_categories
-                : null;
-            if (!Array.isArray(raw)) return MODEL_DATA;
-            const allow = new Set(raw.map(c => String(c || "").trim().toLowerCase()).filter(Boolean));
-            return MODEL_DATA.filter(d => allow.has(String(d.Category || "").trim().toLowerCase()));
+            if (ACTIVE_SHOP || DEFAULT_SHOP) {
+                return Array.isArray(STORE_MODEL_PLATES) ? STORE_MODEL_PLATES : [];
+            }
+            return MODEL_DATA;
         }
 
         function applyWelcomeStarters(starters) {
@@ -2283,8 +2282,27 @@
             wireCausePartCopyButtons();
         }
 
+        function isGenericPartCategory(partType) {
+            const norm = String(partType || "").replace(/[-_\s]+/g, " ").trim().toLowerCase();
+            return !norm || [
+                "part",
+                "parts",
+                "nla",
+                "model",
+                "part with model",
+                "part with model nla",
+                "other",
+                "other parts",
+                "compatible parts",
+                "other compatible parts",
+            ].includes(norm);
+        }
+
         function getPartTypeInfoFallback(partType, rawDesc = "", rawSteps = null) {
             const pt = (partType || "").trim();
+            if (isGenericPartCategory(pt)) {
+                return {desc: "", steps: [], needsSteps: false, needsDesc: false};
+            }
 
             let desc = (rawDesc || "").trim();
             // Treat an empty description, one that only repeats the part name, or the
@@ -3674,18 +3692,20 @@
 
             const row = document.createElement("div");
             row.className = "chat-suggestions-inline";
-            const seeBtn = document.createElement("button");
-            seeBtn.type = "button";
-            seeBtn.className = "chat-suggestion-btn";
-            seeBtn.textContent = "📍 Show me where to look";
-            seeBtn.onclick = () => openModelNumberPopup(label);
+            if (imageUrl || getActiveModelData().length > 0) {
+                const seeBtn = document.createElement("button");
+                seeBtn.type = "button";
+                seeBtn.className = "chat-suggestion-btn";
+                seeBtn.textContent = "📍 Show me where to look";
+                seeBtn.onclick = () => openModelNumberPopup(label);
+                row.appendChild(seeBtn);
+            }
             const scanTipBtn = document.createElement("button");
             scanTipBtn.type = "button";
             scanTipBtn.className = "chat-suggestion-btn";
             scanTipBtn.style.cssText = "background:var(--accent);color:white;border-color:var(--accent);";
             scanTipBtn.textContent = "📷 Scan the label";
             scanTipBtn.onclick = () => {if (scanBtn && !scanBtn.disabled) scanBtn.click();};
-            row.appendChild(seeBtn);
             row.appendChild(scanTipBtn);
             bubble.appendChild(row);
 
@@ -3818,9 +3838,15 @@
             if (!appliance) return null;
             const pool = getActiveModelData();
             if (!pool.length) return null;
-            const normalized = normalizeAppliance(appliance);
-            const item = pool.find(d => d.Category.toLowerCase() === normalized)
-                || pool.find(d => d.Category.toLowerCase().includes(normalized));
+            const raw = String(appliance || "").toLowerCase().trim();
+            const normalized = normalizeAppliance(raw) || raw;
+            const slug = raw.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+            const item = pool.find(d => String(d.id || "").toLowerCase() === slug || String(d.id || "").toLowerCase() === raw)
+                || pool.find(d => String(d.Category || "").toLowerCase() === raw || String(d.Category || "").toLowerCase() === normalized)
+                || pool.find(d => {
+                    const c = String(d.Category || "").toLowerCase();
+                    return c.includes(normalized) || normalized.includes(c.replace(/s$/, ""));
+                });
             return item ? item.Image : null;
         }
 
@@ -3878,13 +3904,14 @@
             const optsWrap = document.createElement("div");
             optsWrap.className = "pf-plate__opts";
 
-            const primaryOrder = ["Refrigerator", "Dishwasher", "Washer", "Dryer", "Oven", "Microwave"];
+            const primaryOrder = ["Refrigerator", "Dishwashers", "Dishwasher", "Washer", "Dryer", "Ovens", "Oven", "Microwave"];
             const categories = [];
             const seen = new Set();
             primaryOrder.forEach(c => {
-                if (getModelImage(c)) {
-                    categories.push(c);
-                    seen.add(c.toLowerCase());
+                const hit = pool.find(d => String(d.Category || "").trim().toLowerCase() === c.toLowerCase());
+                if (hit && !seen.has(hit.Category.toLowerCase())) {
+                    categories.push(hit.Category);
+                    seen.add(hit.Category.toLowerCase());
                 }
             });
             pool.forEach(d => {

@@ -3,6 +3,7 @@ Configuration module for Lenovo Chat Support application.
 Centralizes all configuration settings for easy management and scalability.
 """
 
+import json
 import os
 from contextvars import ContextVar, copy_context
 from urllib.parse import urlparse
@@ -20,10 +21,16 @@ _FALLBACK_ACCENT_COLOR = "#CA1C00"
 
 
 def _normalize_hex(value: str | None, fallback: str) -> str:
-    """Normalize a 6-digit hex color string, returning fallback if invalid."""
+    """Normalize a 3- or 6-digit hex color string to #RRGGBB, returning fallback if invalid."""
     raw = str(value or "").strip()
     if not raw.startswith("#"):
         raw = f"#{raw}" if raw else ""
+    if len(raw) == 4:
+        try:
+            int(raw[1:], 16)
+            raw = "#" + "".join(ch * 2 for ch in raw[1:])
+        except ValueError:
+            return fallback.upper()
     if len(raw) == 7:
         try:
             int(raw[1:], 16)
@@ -90,8 +97,31 @@ def _build_theme_tokens(primary: str, accent: str) -> dict[str, str | bool]:
 
     pr, pg, pb = _hex_to_rgb(p)
     ar, ag, ab = _hex_to_rgb(a)
-    # Darken light/bright accents (e.g. gold) when rendered on light cream backgrounds.
-    accent_text = _mix_hex(a, "#000000", 0.25) if _relative_luminance(a) > 0.35 else a
+    p_lum = _relative_luminance(p)
+    a_lum = _relative_luminance(a)
+    primary_ink = "#111827" if p_lum > 0.70 else "#FFFFFF"
+    accent_ink = "#111827" if a_lum > 0.65 else "#FFFFFF"
+    # Keep text, borders, and tints legible even when accent is white/very bright (e.g. #FFFFFF).
+    if a_lum > 0.85:
+        accent_dark = "#1F2937"
+        accent_text = "#1F2937"
+        accent_wash = "#F3F4F6"
+        accent_line = "#D1D5DB"
+        accent_hover_bg = "#E5E7EB"
+        accent_hover_line = "#9CA3AF"
+        accent_active_bg = "#D1D5DB"
+        accent_shadow_soft = "rgba(17, 24, 39, .10)"
+        accent_shadow = "rgba(17, 24, 39, .22)"
+    else:
+        accent_dark = _mix_hex(a, "#000000", 0.14)
+        accent_text = _mix_hex(a, "#000000", 0.25) if a_lum > 0.35 else a
+        accent_wash = _mix_hex(a, "#FFFFFF", 0.92)
+        accent_line = _mix_hex(a, "#FFFFFF", 0.72)
+        accent_hover_bg = _mix_hex(a, "#FFFFFF", 0.86)
+        accent_hover_line = _mix_hex(a, "#FFFFFF", 0.60)
+        accent_active_bg = _mix_hex(a, "#FFFFFF", 0.80)
+        accent_shadow_soft = f"rgba({ar}, {ag}, {ab}, .14)"
+        accent_shadow = f"rgba({ar}, {ag}, {ab}, .28)"
     return {
         "is_default": False,
         "primary": p,
@@ -106,18 +136,18 @@ def _build_theme_tokens(primary: str, accent: str) -> dict[str, str | bool]:
         "primary_cta_hover": _mix_hex(p, "#FFFFFF", 0.82),
         "primary_ring": f"rgba({pr}, {pg}, {pb}, .15)",
         "primary_shadow": f"rgba({pr}, {pg}, {pb}, .30)",
-        "primary_ink": "#FFFFFF",
+        "primary_ink": primary_ink,
         "accent": a,
-        "accent_dark": _mix_hex(a, "#000000", 0.14),
+        "accent_dark": accent_dark,
         "accent_text": accent_text,
-        "accent_wash": _mix_hex(a, "#FFFFFF", 0.92),
-        "accent_line": _mix_hex(a, "#FFFFFF", 0.72),
-        "accent_hover_bg": _mix_hex(a, "#FFFFFF", 0.86),
-        "accent_hover_line": _mix_hex(a, "#FFFFFF", 0.60),
-        "accent_active_bg": _mix_hex(a, "#FFFFFF", 0.80),
-        "accent_shadow_soft": f"rgba({ar}, {ag}, {ab}, .14)",
-        "accent_shadow": f"rgba({ar}, {ag}, {ab}, .28)",
-        "accent_ink": "#FFFFFF",
+        "accent_wash": accent_wash,
+        "accent_line": accent_line,
+        "accent_hover_bg": accent_hover_bg,
+        "accent_hover_line": accent_hover_line,
+        "accent_active_bg": accent_active_bg,
+        "accent_shadow_soft": accent_shadow_soft,
+        "accent_shadow": accent_shadow,
+        "accent_ink": accent_ink,
         "launcher_bg": p,
     }
 
@@ -146,6 +176,7 @@ class Config:
     # Application Settings
     MAX_QUERY_LENGTH = 1000
     MAX_RESPONSE_LENGTH = 5000
+    MODEL_PLATES_DIR = (os.getenv("MODEL_PLATES_DIR") or "model_plates").strip()
 
     # Store UI Theme Colors (from .env; defaults preserve the Spark/GRP theme)
     DEFAULT_PRIMARY_COLOR = _normalize_hex(
@@ -189,6 +220,7 @@ class Config:
             "order_url": (os.getenv("SPARK_ORDER_URL") or "").strip(),
             "brand_label": (os.getenv("SPARK_DEFAULT_BRAND") or "").strip(),
             "default_brand": (os.getenv("SPARK_DEFAULT_BRAND") or "").strip().lower(),
+            "model_plate_file": (os.getenv("SPARK_MODEL_PLATE_FILE") or "").strip(),
             "theme": {
                 "primary": DEFAULT_PRIMARY_COLOR,
                 "accent": DEFAULT_ACCENT_COLOR,
@@ -221,6 +253,7 @@ class Config:
             "order_url": (os.getenv("MINAL_ORDER_URL") or "").strip(),
             "brand_label": (os.getenv("MINAL_DEFAULT_BRAND") or "").strip(),
             "default_brand": (os.getenv("MINAL_DEFAULT_BRAND") or "").strip().lower(),
+            "model_plate_file": (os.getenv("MINAL_MODEL_PLATE_FILE") or "").strip(),
             "theme": {
                 "primary": MINAL_PRIMARY_COLOR,
                 "accent": MINAL_ACCENT_COLOR,
@@ -256,9 +289,10 @@ class Config:
             "support_email": (os.getenv("SONY_SUPPORT_EMAIL") or "").strip(),
             "support_phone": (os.getenv("SONY_SUPPORT_PHONE") or "").strip(),
             "support_url": (os.getenv("SONY_SUPPORT_URL") or "").strip(),
-            "order_url": (os.getenv("SONY_ORDER_URL") or "/pages/order-status").strip(),
+            "order_url": (os.getenv("SONY_ORDER_URL") or "").strip(),
             "brand_label": (os.getenv("SONY_DEFAULT_BRAND") or "").strip(),
             "default_brand": (os.getenv("SONY_DEFAULT_BRAND") or "").strip().lower(),
+            "model_plate_file": (os.getenv("SONY_MODEL_PLATE_FILE") or "").strip(),
             "theme": {
                 "primary": _normalize_hex(
                     os.getenv("SONY_PRIMARY_COLOR"), DEFAULT_PRIMARY_COLOR
@@ -300,9 +334,10 @@ class Config:
             "support_email": (os.getenv("LENOVO_SUPPORT_EMAIL") or "").strip(),
             "support_phone": (os.getenv("LENOVO_SUPPORT_PHONE") or "").strip(),
             "support_url": (os.getenv("LENOVO_SUPPORT_URL") or "").strip(),
-            "order_url": (os.getenv("LENOVO_ORDER_URL") or "/pages/track-order").strip(),
+            "order_url": (os.getenv("LENOVO_ORDER_URL") or "").strip(),
             "brand_label": (os.getenv("LENOVO_DEFAULT_BRAND") or "").strip(),
             "default_brand": (os.getenv("LENOVO_DEFAULT_BRAND") or "").strip().lower(),
+            "model_plate_file": (os.getenv("LENOVO_MODEL_PLATE_FILE") or "").strip(),
             "theme": {
                 "primary": _normalize_hex(
                     os.getenv("LENOVO_PRIMARY_COLOR"), DEFAULT_PRIMARY_COLOR
@@ -317,6 +352,52 @@ class Config:
                     "lenovo",
                     (os.getenv("LENOVO_SHOPIFY_STORE") or "").strip().lower(),
                     (os.getenv("LENOVO_SHOPIFY_STORE") or "").strip().lower().split(".")[0],
+                )
+                if x
+            ),
+        },
+        "bertazzoni": {
+            "key": "bertazzoni",
+            "display_name": (os.getenv("BERTAZZONI_DISPLAY_NAME") or "Bertazzoni Parts").strip(),
+            "short_name": (os.getenv("BERTAZZONI_SHORT_NAME") or os.getenv("BERTAZZONI_DISPLAY_NAME") or "Bertazzoni").strip(),
+            "store": (os.getenv("BERTAZZONI_SHOPIFY_STORE") or "").strip(),
+            "access_token": (os.getenv("BERTAZZONI_ACCESS_TOKEN") or "").strip(),
+            "client_id": (os.getenv("BERTAZZONI_CLIENT_ID") or "").strip(),
+            "client_secret": (os.getenv("BERTAZZONI_CLIENT_SECRET") or "").strip(),
+            "storefront_token": (os.getenv("BERTAZZONI_STOREFRONT_ACCESS_TOKEN") or "").strip(),
+            "api_version": (os.getenv("BERTAZZONI_API_VERSION") or "2025-01").strip(),
+            "public_url": (
+                os.getenv("BERTAZZONI_PUBLIC_URL")
+                or (
+                    f"https://{(os.getenv('BERTAZZONI_SHOPIFY_STORE') or '').strip()}"
+                    if (os.getenv("BERTAZZONI_SHOPIFY_STORE") or "").strip()
+                    else ""
+                )
+            )
+            .strip()
+            .rstrip("/"),
+            "support_email": (os.getenv("BERTAZZONI_SUPPORT_EMAIL") or "").strip(),
+            "support_phone": (os.getenv("BERTAZZONI_SUPPORT_PHONE") or "").strip(),
+            "support_url": (os.getenv("BERTAZZONI_SUPPORT_URL") or "").strip(),
+            "order_url": (os.getenv("BERTAZZONI_ORDER_URL") or "").strip(),
+            "brand_label": (os.getenv("BERTAZZONI_DEFAULT_BRAND") or "").strip(),
+            "default_brand": (os.getenv("BERTAZZONI_DEFAULT_BRAND") or "").strip().lower(),
+            "model_plate_file": (os.getenv("BERTAZZONI_MODEL_PLATE_FILE") or "").strip(),
+            "theme": {
+                "primary": _normalize_hex(
+                    os.getenv("BERTAZZONI_PRIMARY_COLOR"), DEFAULT_PRIMARY_COLOR
+                ),
+                "accent": _normalize_hex(
+                    os.getenv("BERTAZZONI_ACCENT_COLOR"), DEFAULT_ACCENT_COLOR
+                ),
+            },
+            "aliases": tuple(
+                x
+                for x in (
+                    "bertazzoni",
+                    "bertazzoni parts",
+                    (os.getenv("BERTAZZONI_SHOPIFY_STORE") or "").strip().lower(),
+                    (os.getenv("BERTAZZONI_SHOPIFY_STORE") or "").strip().lower().split(".")[0],
                 )
                 if x
             ),
@@ -407,6 +488,38 @@ class Config:
         return raw.title() if raw.islower() else raw
 
     @classmethod
+    def get_store_model_plates(cls, shop_hint: str | None = None) -> list[dict]:
+        """Load per-store model-plate category/image items from JSON configured via .env."""
+        key = cls.resolve_shop_key(shop_hint) if shop_hint else cls.get_active_shop_key()
+        cfg = cls.SHOPIFY_STORES.get(key) if key else None
+        filename = os.path.basename(str((cfg or {}).get("model_plate_file") or "").strip())
+        if not filename:
+            return []
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        plates_dir = os.path.join(base_dir, cls.MODEL_PLATES_DIR or "model_plates")
+        fpath = os.path.join(plates_dir, filename)
+        if not os.path.isfile(fpath):
+            return []
+        try:
+            with open(fpath, "r", encoding="utf-8") as fh:
+                raw = json.load(fh)
+        except Exception:
+            return []
+        items = raw.get("items") if isinstance(raw, dict) else raw
+        if not isinstance(items, list):
+            return []
+        out: list[dict] = []
+        for entry in items:
+            if not isinstance(entry, dict):
+                continue
+            cat = str(entry.get("category") or entry.get("Category") or entry.get("id") or "").strip()
+            img = str(entry.get("image") or entry.get("Image") or "").strip()
+            item_id = str(entry.get("id") or "").strip()
+            if cat and img:
+                out.append({"id": item_id, "Category": cat, "Image": img})
+        return out
+
+    @classmethod
     def _has_admin_creds(cls, cfg: dict | None) -> bool:
         if not cfg or not cfg.get("store"):
             return False
@@ -447,7 +560,7 @@ class Config:
         elif raw_order.startswith("/") and pub:
             order_url = f"{pub}{raw_order}"
         else:
-            order_url = f"{pub}/pages/track-order" if pub else ""
+            order_url = ""
         phone = (cfg.get("support_phone") or "").strip()
         email = (cfg.get("support_email") or "").strip()
         parts = []
@@ -457,6 +570,8 @@ class Config:
             parts.append(f"email {email}")
         if url:
             parts.append(f"contact page {url}")
+        if order_url:
+            parts.append(f"order tracking {order_url}")
         return {
             "phone": phone,
             "email": email,

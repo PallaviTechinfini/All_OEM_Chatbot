@@ -1,0 +1,72 @@
+[
+  {
+    "id": "thinkpad",
+    "category": "ThinkPad",
+    "image": "https://cdn.shopify.com/s/files/1/0645/2291/1953/files/ThinkPad_5bdd8a29-50c8-4c93-abc3-1ce6e584f5f5.png?v=1735651711"
+  },
+  {
+    "id": "ideapad",
+    "category": "IdeaPad",
+    "image": "https://cdn.shopify.com/s/files/1/0645/2291/1953/files/Ideapad.png?v=1735651711"
+  },
+  {
+    "id": "thinkcentre",
+    "category": "ThinkCentre",
+    "image": "https://cdn.shopify.com/s/files/1/0645/2291/1953/files/ThinkCenter.png?v=1735651712"
+  },
+  {
+    "id": "yoga",
+    "category": "Yoga",
+    "image": "https://cdn.shopify.com/s/files/1/0645/2291/1953/files/Yoga.png?v=1735651711"
+  },
+  {
+    "id": "thinkstation",
+    "category": "ThinkStation",
+    "image": "https://cdn.shopify.com/s/files/1/0645/2291/1953/files/ThinkStation_0c954a08-b06f-4c7c-a93c-3815070bb406.png?v=1735651712"
+  },
+  {
+    "id": "ideacentre",
+    "category": "IdeaCentre",
+    "image": "https://cdn.shopify.com/s/files/1/0645/2291/1953/files/IdeaCenter_fe7ea98c-b412-4bf2-93cb-115373a97f44.png?v=1736144525"
+  },
+  {
+    "id": "thinkbook",
+    "category": "ThinkBook",
+    "image": "https://cdn.shopify.com/s/files/1/0645/2291/1953/files/ThinkBook.png?v=1735651711"
+  },
+  {
+    "id": "chromebook",
+    "category": "Chromebook",
+    "image": "https://cdn.shopify.com/s/files/1/0645/2291/1953/files/Chromebook.png?v=1735651633"
+  },
+  {
+    "id": "android-tablets",
+    "category": "Android Tablets",
+    "image": "https://cdn.shopify.com/s/files/1/0645/2291/1953/files/Tablet.png?v=1735653647"
+  },
+  {
+    "id": "desktop",
+    "category": "Desktop",
+    "image": "https://cdn.shopify.com/s/files/1/0645/2291/1953/files/Desktop_all_in_one_3dfea1d1-0e92-4fe2-9d6d-5d410227d2b8.png?v=1735653899"
+  },
+  {
+    "id": "docks",
+    "category": "Docks",
+    "image": "https://cdn.shopify.com/s/files/1/0645/2291/1953/files/Docks_and_Docking_Stations_93b9da9a-0e3e-4c6a-b6db-d7b60735e0e0.png?v=1735653899"
+  },
+  {
+    "id": "monitor",
+    "category": "Monitor",
+    "image": "https://cdn.shopify.com/s/files/1/0645/2291/1953/files/Monitor.png?v=1735653828"
+  },
+  {
+    "id": "accessories",
+    "category": "Accessories",
+    "image": "https://cdn.shopify.com/s/files/1/0645/2291/1953/files/Accessories.png?v=1735653899"
+  },
+  {
+    "id": "phablet",
+    "category": "Phablet",
+    "image": "https://cdn.shopify.com/s/files/1/0645/2291/1953/files/Phablet_b8c9502b-3acd-4418-85a5-87e9a868289f.png?v=1735653898"
+  }
+]

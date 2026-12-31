@@ -1892,8 +1892,11 @@ def troubleshoot_ai(
         and not model_number_known
     )
 
+    _show_plate_help = appliance_known and (
+        not Config.has_active_shop() or bool(Config.get_store_model_plates())
+    )
     model_options_suffix = (
-        ["Where to find my model number?", "Other"] if appliance_known else ["Other"]
+        ["Where to find my model number?", "Other"] if _show_plate_help else ["Other"]
     )
     sample_model_str = json.dumps(
         sample_models + model_options_suffix if sample_models else model_options_suffix
@@ -2274,8 +2277,11 @@ def product_search_ai(
         if model_unavailable
         else ""
     )
+    _show_plate_help = appliance_known and (
+        not Config.has_active_shop() or bool(Config.get_store_model_plates())
+    )
     model_options_suffix = (
-        ["Where to find my model number?", "Other"] if appliance_known else ["Other"]
+        ["Where to find my model number?", "Other"] if _show_plate_help else ["Other"]
     )
     sample_model_str = json.dumps(
         sample_models + model_options_suffix if sample_models else model_options_suffix

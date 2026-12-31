@@ -1,0 +1,197 @@
+[
+  {
+    "id": "aerator",
+    "category": "Aerator",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Aerator_1.png?v=1773405703"
+  },
+  {
+    "id": "auger",
+    "category": "Auger",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Auger_1.png?v=1773405699"
+  },
+  {
+    "id": "brush-cutter",
+    "category": "Brush Cutter",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Brush_Cutter_1.png?v=1773405699"
+  },
+  {
+    "id": "central-air-conditioner",
+    "category": "Central Air Conditioner",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Central_Air_Conditioner_1.png?v=1773405704"
+  },
+  {
+    "id": "chainsaw",
+    "category": "Chainsaw",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Chainsaw_1.png?v=1773405699"
+  },
+  {
+    "id": "cooktops",
+    "category": "Cooktops",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Cooktop_1.png?v=1773405699"
+  },
+  {
+    "id": "compressor",
+    "category": "Compressor",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Compressor_1.png?v=1773405703"
+  },
+  {
+    "id": "dehumidifier",
+    "category": "Dehumidifier",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Dehumidifier_1.png?v=1773405702"
+  },
+  {
+    "id": "dishwashers",
+    "category": "Dishwashers",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Dishwasher_1.png?v=1773405702"
+  },
+  {
+    "id": "disposer",
+    "category": "Disposer",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Disposer_1.png?v=1773405702"
+  },
+  {
+    "id": "dryer",
+    "category": "Dryer",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Dryer_1.png?v=1773405702"
+  },
+  {
+    "id": "engine",
+    "category": "Engine",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Engine_1.png?v=1773405703"
+  },
+  {
+    "id": "freezer",
+    "category": "Freezer",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Freezer_1.png?v=1773405700"
+  },
+  {
+    "id": "furnace",
+    "category": "Furnace",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Furnace_1.png?v=1773405697"
+  },
+  {
+    "id": "generator",
+    "category": "Generator",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Generator_1.png?v=1773405703"
+  },
+  {
+    "id": "hedge-trimmer",
+    "category": "Hedge Trimmer",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Hedge_Trimmer_1.png?v=1773405702"
+  },
+  {
+    "id": "hot-water-dispenser",
+    "category": "Hot Water Dispenser",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Hot_Water_Dispenser_1.png?v=1773405696"
+  },
+  {
+    "id": "humidifier",
+    "category": "Humidifier",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Humidifier_1.png?v=1773405697"
+  },
+  {
+    "id": "ice-machine",
+    "category": "Ice Machine",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Ice_Machine_1.png?v=1773405697"
+  },
+  {
+    "id": "lawn-mower",
+    "category": "Lawn Mower",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Lawn_Mower_1.png?v=1773405703"
+  },
+  {
+    "id": "lawn-tractor",
+    "category": "Lawn Tractor",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Leaf_Blower_1.png?v=1773405702"
+  },
+  {
+    "id": "leaf-blower",
+    "category": "Leaf Blower",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Leaf_Blower_1.png?v=1773405702"
+  },
+  {
+    "id": "microwave",
+    "category": "Microwave",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Microwave_1.png?v=1773405703"
+  },
+  {
+    "id": "ovens",
+    "category": "Ovens",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Oven_1.png?v=1773405702"
+  },
+  {
+    "id": "portable-air-conditioner",
+    "category": "Portable Air Conditioner",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Portable_Air_Conditioner_1.png?v=1773405702"
+  },
+  {
+    "id": "pressure-washer",
+    "category": "Pressure Washer",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Pressure_Washer_1.png?v=1773405703"
+  },
+  {
+    "id": "ranges",
+    "category": "Ranges",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Range_1.png?v=1773405702"
+  },
+  {
+    "id": "range-hood",
+    "category": "Range Hood",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Range_Hood_1.png?v=1773405698"
+  },
+  {
+    "id": "refrigerator",
+    "category": "Refrigerator",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Refrigerator_1.png?v=1773405702"
+  },
+  {
+    "id": "snow-blower",
+    "category": "Snow Blower",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Snow_Blower_1.png?v=1773405703"
+  },
+  {
+    "id": "sprayer",
+    "category": "Sprayer",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Sprayer_1.png?v=1773405702"
+  },
+  {
+    "id": "trash-compactor",
+    "category": "Trash Compactor",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Trash_Compactor_1.png?v=1773405699"
+  },
+  {
+    "id": "trimmer",
+    "category": "Trimmer",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Trimmer_1.png?v=1773405700"
+  },
+  {
+    "id": "vacuum-cleaner",
+    "category": "Vacuum Cleaner",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Vacuum_Cleaner_1.png?v=1773405699"
+  },
+  {
+    "id": "washer",
+    "category": "Washer",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Washer_1.png?v=1773405704"
+  },
+  {
+    "id": "water-filter",
+    "category": "Water Filter",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Water_Filter_1.png?v=1773405704"
+  },
+  {
+    "id": "water-heater",
+    "category": "Water Heater",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Water_Heater_1.png?v=1773405698"
+  },
+  {
+    "id": "water-pump",
+    "category": "Water Pump",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Water_Pump_1.png?v=1773405703"
+  },
+  {
+    "id": "window-air-conditioner",
+    "category": "Window Air Conditioner",
+    "image": "https://cdn.shopify.com/s/files/1/0700/0293/3937/files/Window_Air_Conditioner_1.png?v=1773405702"
+  }
+]

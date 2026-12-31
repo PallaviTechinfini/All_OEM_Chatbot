@@ -913,7 +913,7 @@ def _normalize_shop_filter(shop: str | None) -> str | None:
         return None
     if raw in ("_unassigned", "unassigned", "none", "legacy"):
         return "_unassigned"
-    return Config.resolve_shop_key(raw) or raw
+    return Config.resolve_shop_key(raw, apply_override=False) or raw
 
 
 def _shop_where_sql(shop_filter: str | None, col_expr: str = "shop") -> tuple[str, tuple]:
@@ -1187,27 +1187,106 @@ def save_product_event(session_id, message_id, product_id, event_type, shop=None
         )
 
 
-def _get_product_events(range_, start, end, event_type: str, time_field: str, shop=None):
+def _get_product_events(
+    range_,
+    start,
+    end,
+    event_type: str,
+    time_field: str,
+    shop=None,
+    page: int = 1,
+    page_size: int = 10,
+    sort: str = "most_clicks",
+    q: str = "",
+):
     _, threshold, upper = _bucket_expr(range_, start, end)
     shop_filter = _normalize_shop_filter(shop)
     eff_shop_expr = "COALESCE(NULLIF(pe.shop, ''), NULLIF(s.shop, ''))"
     shop_sql, shop_params = _shop_where_sql(shop_filter, eff_shop_expr)
     msg_shop_sql, msg_shop_params = _shop_where_sql(shop_filter, "s.shop")
 
+    page = max(1, int(page or 1))
+    page_size = min(100, max(1, int(page_size or 10)))
+    sort_norm = str(sort or "most_clicks").strip().lower()
+    q_norm = str(q or "").strip().lower()
+
     with get_db() as (conn, cursor):
         cursor.execute(
-            f"""SELECT pe.product_id, pe.session_id, pe.created_at,
-                       {eff_shop_expr} AS shop
+            f"""SELECT COUNT(*) AS total_events,
+                       COUNT(DISTINCT pe.product_id) AS unique_products,
+                       COUNT(DISTINCT pe.session_id) AS unique_sessions
                 FROM product_events pe
                 LEFT JOIN sessions s ON s.id = pe.session_id
                 WHERE pe.event_type = %s
                   AND DATE(pe.created_at) >= {threshold}
                   AND DATE(pe.created_at) <= {upper}
-                  {shop_sql}
-                ORDER BY pe.created_at DESC""",
+                  {shop_sql}""",
             (event_type, *shop_params),
         )
-        rows = cursor.fetchall()
+        kpi_row = cursor.fetchone() or {}
+        total_events = int(kpi_row.get("total_events") or 0)
+        unique_products = int(kpi_row.get("unique_products") or 0)
+        unique_sessions = int(kpi_row.get("unique_sessions") or 0)
+
+        order_map = {
+            "most_clicks": "cnt DESC, last_event_at DESC",
+            "least_clicks": "cnt ASC, last_event_at DESC",
+            "latest": "last_event_at DESC, cnt DESC",
+            "oldest": "last_event_at ASC, cnt DESC",
+        }
+        order_sql = order_map.get(sort_norm, order_map["most_clicks"])
+        shop_group_expr = "LOWER(COALESCE(NULLIF(pe.shop, ''), NULLIF(s.shop, ''), ''))"
+
+        if q_norm:
+            cursor.execute(
+                f"""SELECT COALESCE(NULLIF(pe.product_id, ''), 'unknown') AS product_id,
+                           {shop_group_expr} AS row_shop,
+                           COUNT(*) AS cnt,
+                           MAX(pe.created_at) AS last_event_at
+                    FROM product_events pe
+                    LEFT JOIN sessions s ON s.id = pe.session_id
+                    WHERE pe.event_type = %s
+                      AND DATE(pe.created_at) >= {threshold}
+                      AND DATE(pe.created_at) <= {upper}
+                      {shop_sql}
+                    GROUP BY row_shop, COALESCE(NULLIF(pe.product_id, ''), 'unknown')
+                    ORDER BY {order_sql}""",
+                (event_type, *shop_params),
+            )
+            grouped_rows = cursor.fetchall() or []
+        else:
+            cursor.execute(
+                f"""SELECT COUNT(*) AS total_groups FROM (
+                        SELECT 1
+                        FROM product_events pe
+                        LEFT JOIN sessions s ON s.id = pe.session_id
+                        WHERE pe.event_type = %s
+                          AND DATE(pe.created_at) >= {threshold}
+                          AND DATE(pe.created_at) <= {upper}
+                          {shop_sql}
+                        GROUP BY {shop_group_expr}, COALESCE(NULLIF(pe.product_id, ''), 'unknown')
+                    ) g""",
+                (event_type, *shop_params),
+            )
+            total_groups = int((cursor.fetchone() or {}).get("total_groups") or 0)
+            offset = (page - 1) * page_size
+            cursor.execute(
+                f"""SELECT COALESCE(NULLIF(pe.product_id, ''), 'unknown') AS product_id,
+                           {shop_group_expr} AS row_shop,
+                           COUNT(*) AS cnt,
+                           MAX(pe.created_at) AS last_event_at
+                    FROM product_events pe
+                    LEFT JOIN sessions s ON s.id = pe.session_id
+                    WHERE pe.event_type = %s
+                      AND DATE(pe.created_at) >= {threshold}
+                      AND DATE(pe.created_at) <= {upper}
+                      {shop_sql}
+                    GROUP BY row_shop, COALESCE(NULLIF(pe.product_id, ''), 'unknown')
+                    ORDER BY {order_sql}
+                    LIMIT %s OFFSET %s""",
+                (event_type, *shop_params, page_size, offset),
+            )
+            grouped_rows = cursor.fetchall() or []
 
         cursor.execute(
             f"""SELECT m.products, s.shop AS shop
@@ -1223,46 +1302,58 @@ def _get_product_events(range_, start, end, event_type: str, time_field: str, sh
         )
         lookup = _build_product_lookup(cursor.fetchall())
 
-    product_map = {}
-    session_set = set()
-
-    for row in rows:
+    items = []
+    for row in grouped_rows:
         pid = row["product_id"] or "unknown"
-        row_shop = (row.get("shop") or "").strip().lower()
-        group_key = f"{row_shop}||{pid}" if not shop_filter else pid
-        if group_key not in product_map:
-            shop_label, shop_color = _shop_meta(row_shop or "_unassigned")
-            product_map[group_key] = {
+        row_shop = (row.get("row_shop") or "").strip().lower()
+        shop_label, shop_color = _shop_meta(row_shop or "_unassigned")
+        details = _product_details(lookup, pid)
+        if q_norm:
+            hay = " ".join(
+                [
+                    str(pid),
+                    str(details.get("sku") or ""),
+                    str(details.get("title") or ""),
+                    str(shop_label if row_shop else ""),
+                    str(row_shop),
+                ]
+            ).lower()
+            if q_norm not in hay:
+                continue
+        items.append(
+            {
                 "product_id": pid,
-                "count": 0,
-                time_field: None,
+                "count": int(row.get("cnt") or 0),
+                time_field: _dt_str(row.get("last_event_at")),
                 "shop": row_shop,
                 "shop_label": shop_label if row_shop else "",
                 "shop_color": shop_color,
+                "details": details,
             }
+        )
 
-        product_map[group_key]["count"] += 1
-
-        if product_map[group_key][time_field] is None:
-            product_map[group_key][time_field] = _dt_str(row["created_at"])
-
-        if row["session_id"]:
-            session_set.add(row["session_id"])
-
-    by_product = sorted(
-        [
-            {**v, "details": _product_details(lookup, v["product_id"])}
-            for v in product_map.values()
-        ],
-        key=lambda x: x["count"],
-        reverse=True,
-    )
+    if q_norm:
+        total_items = len(items)
+        total_pages = max(1, (total_items + page_size - 1) // page_size)
+        page = min(page, total_pages)
+        offset = (page - 1) * page_size
+        by_product = items[offset : offset + page_size]
+    else:
+        total_items = total_groups
+        total_pages = max(1, (total_items + page_size - 1) // page_size)
+        if page > total_pages:
+            page = total_pages
+        by_product = items
 
     return {
         "status": "success",
-        "total_events": len(rows),
-        "unique_products": len({v["product_id"] for v in product_map.values()}),
-        "unique_sessions": len(session_set),
+        "total_events": total_events,
+        "unique_products": unique_products,
+        "unique_sessions": unique_sessions,
+        "total_items": total_items,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages,
         "by_product": by_product,
     }
 
@@ -1270,15 +1361,55 @@ def _get_product_events(range_, start, end, event_type: str, time_field: str, sh
 # ---------------------------------------------------------------------------
 # Get Cart Events
 # ---------------------------------------------------------------------------
-def get_cart_events(range_, start=None, end=None, shop=None):
-    return _get_product_events(range_, start, end, "add_to_cart", "last_added", shop=shop)
+def get_cart_events(
+    range_,
+    start=None,
+    end=None,
+    shop=None,
+    page: int = 1,
+    page_size: int = 10,
+    sort: str = "most_clicks",
+    q: str = "",
+):
+    return _get_product_events(
+        range_,
+        start,
+        end,
+        "add_to_cart",
+        "last_added",
+        shop=shop,
+        page=page,
+        page_size=page_size,
+        sort=sort,
+        q=q,
+    )
 
 
 # ---------------------------------------------------------------------------
 # Get Click Events ("View details" clicks) - same shape as get_cart_events
 # ---------------------------------------------------------------------------
-def get_click_events(range_, start=None, end=None, shop=None):
-    return _get_product_events(range_, start, end, "view_details", "last_clicked", shop=shop)
+def get_click_events(
+    range_,
+    start=None,
+    end=None,
+    shop=None,
+    page: int = 1,
+    page_size: int = 10,
+    sort: str = "most_clicks",
+    q: str = "",
+):
+    return _get_product_events(
+        range_,
+        start,
+        end,
+        "view_details",
+        "last_clicked",
+        shop=shop,
+        page=page,
+        page_size=page_size,
+        sort=sort,
+        q=q,
+    )
 
 
 def _map_intent(intent):
@@ -1511,63 +1642,191 @@ def get_overview(range_: str, start=None, end=None, shop=None) -> dict:
     }
 
 
-def get_sessions_for_bucket(range_: str, bucket: str, start=None, end=None, shop=None):
+def get_sessions_for_bucket(
+    range_: str,
+    bucket: str,
+    start=None,
+    end=None,
+    shop=None,
+    *,
+    page: int = 1,
+    page_size: int = 20,
+    sort: str = "latest",
+    min_messages_gt: int | None = None,
+    intent: str | None = None,
+    activity: str | None = None,
+    q: str = "",
+):
     bucket_fmt, threshold, upper = _bucket_expr(range_, start, end)
     shop_filter = _normalize_shop_filter(shop)
-    shop_sql, shop_params = _shop_where_sql(shop_filter, "shop")
+    shop_sql, shop_params = _shop_where_sql(shop_filter, "s.shop")
+
+    page = max(1, int(page or 1))
+    page_size = min(100, max(1, int(page_size or 20)))
+    sort_norm = str(sort or "latest").strip().lower()
+    order_map = {
+        "latest": "s.first_message_at DESC, s.id DESC",
+        "oldest": "s.first_message_at ASC, s.id ASC",
+        "most_msgs": "s.message_count DESC, s.first_message_at DESC",
+        "most_tokens": "s.tokens_total DESC, s.first_message_at DESC",
+        "longest": "s.duration_seconds DESC, s.first_message_at DESC",
+    }
+    order_sql = order_map.get(sort_norm, order_map["latest"])
+
+    where_clauses = []
+    params: list = []
+    if bucket:
+        where_clauses.append(f"DATE_FORMAT(s.first_message_at, '{bucket_fmt}') = %s")
+        params.append(bucket)
+    else:
+        where_clauses.append(f"DATE(s.first_message_at) >= {threshold}")
+        where_clauses.append(f"DATE(s.first_message_at) <= {upper}")
+
+    if shop_sql:
+        # _shop_where_sql starts with " AND ..."
+        where_clauses.append(shop_sql.lstrip()[4:])
+        params.extend(shop_params)
+
+    if min_messages_gt is not None and min_messages_gt > 0:
+        where_clauses.append("COALESCE(s.message_count, 0) > %s")
+        params.append(int(min_messages_gt))
+
+    intent_norm = str(intent or "").strip().lower()
+    if intent_norm and intent_norm != "all":
+        if intent_norm == "fallback":
+            known_non_fallback = (
+                "product_search",
+                "compatibility",
+                "troubleshooting",
+                "generic_product",
+                "order_inquiry",
+                "support_request",
+                "howto",
+            )
+            placeholders = ", ".join(["%s"] * len(known_non_fallback))
+            where_clauses.append(
+                f"(LOWER(COALESCE(s.first_intent, '')) = 'fallback'"
+                f" OR COALESCE(s.first_intent, '') = ''"
+                f" OR LOWER(COALESCE(s.first_intent, '')) NOT IN ({placeholders}))"
+            )
+            params.extend(known_non_fallback)
+        else:
+            where_clauses.append(
+                "(LOWER(COALESCE(s.first_intent, '')) = %s"
+                " OR EXISTS (SELECT 1 FROM messages mi"
+                " WHERE mi.session_id = s.id AND LOWER(COALESCE(mi.intent, '')) = %s))"
+            )
+            params.extend([intent_norm, intent_norm])
+
+    act_norm = str(activity or "").strip().lower()
+    if act_norm == "add_to_cart":
+        where_clauses.append(
+            "EXISTS (SELECT 1 FROM product_events pe WHERE pe.session_id = s.id AND pe.event_type = 'add_to_cart')"
+        )
+    elif act_norm == "view_details":
+        where_clauses.append(
+            "EXISTS (SELECT 1 FROM product_events pe WHERE pe.session_id = s.id AND pe.event_type = 'view_details')"
+        )
+    elif act_norm == "any_click":
+        where_clauses.append(
+            "EXISTS (SELECT 1 FROM product_events pe WHERE pe.session_id = s.id AND pe.event_type IN ('add_to_cart', 'view_details'))"
+        )
+    elif act_norm == "rated":
+        where_clauses.append(
+            "EXISTS (SELECT 1 FROM chat_ratings cr WHERE cr.session_id = s.id)"
+        )
+    elif act_norm == "has_label_scan":
+        where_clauses.append(
+            "EXISTS (SELECT 1 FROM ai_calls ac WHERE ac.session_id = s.id AND ac.call_type = 'label_scan')"
+        )
+
+    q_clean = str(q or "").strip()
+    if q_clean:
+        like_val = f"%{q_clean}%"
+        where_clauses.append(
+            "(s.id LIKE %s OR LOWER(COALESCE(s.shop, '')) LIKE LOWER(%s)"
+            " OR LOWER(COALESCE(s.first_intent, '')) LIKE LOWER(%s)"
+            " OR EXISTS (SELECT 1 FROM messages mq WHERE mq.session_id = s.id"
+            " AND (mq.user_message LIKE %s OR mq.ai_message LIKE %s OR CAST(mq.entities AS CHAR) LIKE %s)))"
+        )
+        params.extend([like_val, like_val, like_val, like_val, like_val, like_val])
+
+    where_sql = " AND ".join(where_clauses)
 
     with get_db() as (conn, cursor):
+        cursor.execute(
+            f"SELECT COUNT(*) AS total FROM sessions s WHERE {where_sql}",
+            tuple(params),
+        )
+        total = int((cursor.fetchone() or {}).get("total") or 0)
+        total_pages = max(1, (total + page_size - 1) // page_size)
+        if page > total_pages:
+            page = total_pages
+        offset = (page - 1) * page_size
 
-        if bucket:
-            cursor.execute(
-                f"""SELECT * FROM sessions
-                    WHERE DATE_FORMAT(first_message_at, '{bucket_fmt}') = %s
-                      {shop_sql}
-                    ORDER BY first_message_at DESC""",
-                (bucket, *shop_params),
-            )
-        else:
-            cursor.execute(
-                f"""SELECT * FROM sessions
-                    WHERE DATE(first_message_at) >= {threshold}
-                      AND DATE(first_message_at) <= {upper}
-                      {shop_sql}
-                    ORDER BY first_message_at DESC""",
-                shop_params,
-            )
+        cursor.execute(
+            f"""SELECT s.*, cr.rating AS chat_rating
+                FROM sessions s
+                LEFT JOIN chat_ratings cr ON cr.session_id = s.id
+                WHERE {where_sql}
+                ORDER BY {order_sql}
+                LIMIT %s OFFSET %s""",
+            (*params, page_size, offset),
+        )
+        sess_rows = cursor.fetchall() or []
 
-        sess_rows = cursor.fetchall()
+        if not sess_rows:
+            return {
+                "sessions": [],
+                "total": total,
+                "page": page,
+                "page_size": page_size,
+                "total_pages": total_pages,
+            }
+
+        sess_ids = [s["id"] for s in sess_rows]
+        id_placeholders = ", ".join(["%s"] * len(sess_ids))
+
+        cursor.execute(
+            f"SELECT * FROM messages WHERE session_id IN ({id_placeholders}) ORDER BY id",
+            tuple(sess_ids),
+        )
+        msgs_by_sess: dict[str, list] = {}
+        for m in cursor.fetchall() or []:
+            msgs_by_sess.setdefault(m["session_id"], []).append(m)
+
+        cursor.execute(
+            f"SELECT DISTINCT session_id, model FROM ai_calls WHERE session_id IN ({id_placeholders})",
+            tuple(sess_ids),
+        )
+        models_by_sess: dict[str, list] = {}
+        for r in cursor.fetchall() or []:
+            if r.get("model"):
+                models_by_sess.setdefault(r["session_id"], []).append(r["model"])
+
+        cursor.execute(
+            f"""SELECT session_id, product_id, event_type, created_at
+                FROM product_events
+                WHERE session_id IN ({id_placeholders})
+                ORDER BY id""",
+            tuple(sess_ids),
+        )
+        events_by_sess: dict[str, list] = {}
+        for ev in cursor.fetchall() or []:
+            events_by_sess.setdefault(ev["session_id"], []).append(ev)
 
         raw = []
         for s in sess_rows:
-
-            cursor.execute(
-                """SELECT * FROM messages
-                   WHERE session_id = %s ORDER BY id""",
-                (s["id"],),
-            )
-            msgs = cursor.fetchall()
-
-            cursor.execute(
-                "SELECT DISTINCT model FROM ai_calls WHERE session_id = %s", (s["id"],)
-            )
-            model_rows = cursor.fetchall()
-
-            cursor.execute(
-                """SELECT product_id, event_type, created_at
-                   FROM product_events
-                   WHERE session_id = %s
-                   ORDER BY id""",
-                (s["id"],),
-            )
-            ev_rows = cursor.fetchall()
-
+            sid = s["id"]
+            msgs = msgs_by_sess.get(sid, [])
+            model_rows = models_by_sess.get(sid, [])
+            ev_rows = events_by_sess.get(sid, [])
             s_shop = (s.get("shop") or "").strip().lower()
             shop_label, shop_color = _shop_meta(s_shop or "_unassigned")
 
             raw.append(
                 {
-                    "session_id": s["id"],
+                    "session_id": sid,
                     "shop": s_shop,
                     "shop_label": shop_label if s_shop else "Unassigned",
                     "shop_color": shop_color,
@@ -1577,7 +1836,8 @@ def get_sessions_for_bucket(range_: str, bucket: str, start=None, end=None, shop
                     "first_intent": s["first_intent"],
                     "tokens_total": s["tokens_total"] or 0,
                     "duration_seconds": s["duration_seconds"] or 0,
-                    "model_names": [r["model"] for r in model_rows],
+                    "rating": s.get("chat_rating"),
+                    "model_names": model_rows,
                     "events": [
                         {
                             "product_id": ev["product_id"],
@@ -1604,7 +1864,13 @@ def get_sessions_for_bucket(range_: str, bucket: str, start=None, end=None, shop
                 }
             )
 
-    return raw
+    return {
+        "sessions": raw,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages,
+    }
 
 
 def get_ai_calls_for_session(session_id: str):
@@ -1756,9 +2022,21 @@ def _parse_label_scan_row(raw_response: str) -> dict:
 
 
 def get_label_scan_analytics(
-    range_: str, start=None, end=None, shop: str | None = None
+    range_: str,
+    start=None,
+    end=None,
+    shop: str | None = None,
+    *,
+    page: int = 1,
+    page_size: int = 25,
+    sort: str = "latest",
+    status: str = "all",
+    source: str = "all",
+    brand: str = "all",
+    appliance: str = "all",
+    q: str = "",
 ) -> dict:
-    """Return scan rows and KPI totals from ai_calls (call_type='label_scan') with source & site."""
+    """Return paginated scan rows, KPI totals, and filter facets from ai_calls (call_type='label_scan')."""
     _, threshold, upper = _bucket_expr(range_, start, end)
     shop_filter = _normalize_shop_filter(shop)
     if not shop_filter:
@@ -1788,6 +2066,20 @@ def get_label_scan_analytics(
             )
             shop_params = (shop_filter, shop_filter)
 
+    page = max(1, int(page or 1))
+    page_size = min(100, max(1, int(page_size or 25)))
+    sort_norm = str(sort or "latest").strip().lower()
+    order_sql = (
+        "ac.created_at ASC, ac.id ASC"
+        if sort_norm in ("oldest", "first")
+        else "ac.created_at DESC, ac.id DESC"
+    )
+    status_norm = str(status or "all").strip().lower()
+    source_norm = str(source or "all").strip().lower()
+    brand_norm = str(brand or "all").strip().lower()
+    app_norm = str(appliance or "all").strip().lower()
+    q_norm = str(q or "").strip().lower()
+
     with get_db() as (conn, cursor):
         cursor.execute(
             f"""SELECT ac.id, ac.session_id, ac.created_at, ac.response,
@@ -1798,17 +2090,24 @@ def get_label_scan_analytics(
                   AND DATE(ac.created_at) >= {threshold}
                   AND DATE(ac.created_at) <= {upper}
                   {shop_sql}
-                ORDER BY ac.created_at DESC, ac.id DESC
-                LIMIT 500""",
+                ORDER BY {order_sql}""",
             shop_params,
         )
         rows = cursor.fetchall() or []
 
-    scans = []
     sessions_seen = set()
     found_cnt = 0
     partial_cnt = 0
     failed_cnt = 0
+    empty_cnt = 0
+    limit_cnt = 0
+    api_cnt = 0
+
+    brands_seen: dict[str, str] = {}
+    appliances_seen: dict[str, str] = {}
+    sites_seen: set[str] = set()
+    sources_seen: set[str] = set()
+    filtered_scans = []
 
     for r in rows:
         sid = str(r.get("session_id") or "").strip()
@@ -1816,21 +2115,79 @@ def get_label_scan_analytics(
             sessions_seen.add(sid)
         parsed = _parse_label_scan_row(r.get("response") or "")
         st = parsed["status"]
+        ek = parsed["error_kind"]
         if st == "found":
             found_cnt += 1
         elif st == "partial":
             partial_cnt += 1
         else:
             failed_cnt += 1
+            if ek == "limit":
+                limit_cnt += 1
+            elif ek == "api":
+                api_cnt += 1
+            else:
+                empty_cnt += 1
 
         sk = (r.get("shop") or "").strip().lower()
         site_val = str(r.get("site") or "").strip()
         if not site_val and sk:
             cfg = Config.SHOPIFY_STORES.get(sk) or {}
             site_val = (cfg.get("store") or "").strip() or sk
-        src_val = str(r.get("source") or "").strip().lower() or "unknown"
+        if site_val:
+            sites_seen.add(site_val)
 
-        scans.append(
+        raw_src = str(r.get("source") or "").strip().lower()
+        if raw_src in ("chatbot", "partfinder"):
+            src_val = "chatbot"
+        elif raw_src in ("label_scanner", "scanner", "label-scanner"):
+            src_val = "label_scanner"
+        else:
+            src_val = "unknown"
+        sources_seen.add(src_val)
+
+        b_val = parsed["brand"]
+        a_val = parsed["appliance_type"]
+        if b_val:
+            brands_seen.setdefault(b_val.lower(), b_val)
+        if a_val:
+            appliances_seen.setdefault(a_val.lower(), a_val)
+
+        # Apply row-level server filters
+        if status_norm == "found" and st != "found":
+            continue
+        if status_norm == "partial" and st != "partial":
+            continue
+        if status_norm == "unreadable" and not (st == "failed" and ek == "empty"):
+            continue
+        if status_norm == "error" and not (st == "failed" and ek in ("limit", "api")):
+            continue
+        if status_norm == "limit" and not (st == "failed" and ek == "limit"):
+            continue
+
+        if source_norm and source_norm != "all" and src_val != source_norm:
+            continue
+        if brand_norm and brand_norm != "all" and b_val.lower() != brand_norm:
+            continue
+        if app_norm and app_norm != "all" and a_val.lower() != app_norm:
+            continue
+        if q_norm:
+            hay = " ".join(
+                [
+                    b_val,
+                    parsed["model_number"],
+                    a_val,
+                    parsed["error"],
+                    site_val,
+                    src_val,
+                    sk,
+                    sid,
+                ]
+            ).lower()
+            if q_norm not in hay:
+                continue
+
+        filtered_scans.append(
             {
                 "id": r.get("id"),
                 "session_id": sid,
@@ -1838,20 +2195,40 @@ def get_label_scan_analytics(
                 "site": site_val,
                 "shop": sk or "_unassigned",
                 "status": st,
-                "error_kind": parsed["error_kind"],
-                "brand": parsed["brand"],
+                "error_kind": ek,
+                "brand": b_val,
                 "model_number": parsed["model_number"],
-                "appliance_type": parsed["appliance_type"],
+                "appliance_type": a_val,
                 "error": parsed["error"],
                 "created_at": _dt_str(r.get("created_at")),
             }
         )
 
+    total_filtered = len(filtered_scans)
+    total_pages = max(1, (total_filtered + page_size - 1) // page_size)
+    if page > total_pages:
+        page = total_pages
+    offset = (page - 1) * page_size
+    paged_scans = filtered_scans[offset : offset + page_size]
+
     return {
-        "total_scans": len(scans),
+        "total_scans": len(rows),
         "unique_sessions": len(sessions_seen),
         "model_found_count": found_cnt,
         "partial_count": partial_cnt,
         "failed_count": failed_cnt,
-        "scans": scans,
+        "unreadable_count": empty_cnt,
+        "limit_error_count": limit_cnt,
+        "api_error_count": api_cnt,
+        "filtered_total": total_filtered,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages,
+        "facets": {
+            "brands": sorted(brands_seen.values(), key=str.lower),
+            "appliances": sorted(appliances_seen.values(), key=str.lower),
+            "sources": sorted(sources_seen),
+            "sites": sorted(sites_seen, key=str.lower),
+        },
+        "scans": paged_scans,
     }

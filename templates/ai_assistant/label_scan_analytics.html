@@ -739,6 +739,132 @@
             border-color: var(--accent);
         }
 
+        .filter-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
+            padding: 10px 12px;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+        }
+
+        .filter-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .filter-lbl {
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            letter-spacing: .5px;
+            white-space: nowrap;
+        }
+
+        .filter-select {
+            height: 32px;
+            padding: 0 10px;
+            font-family: var(--font);
+            font-size: 12.5px;
+            font-weight: 500;
+            color: var(--text);
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        .filter-select:focus {
+            border-color: var(--accent);
+        }
+
+        .filter-reset-btn {
+            height: 32px;
+            padding: 0 11px;
+            font-family: var(--font);
+            font-size: 12px;
+            font-weight: 600;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text-mid);
+            cursor: pointer;
+        }
+
+        .filter-reset-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent-2);
+        }
+
+        .pager-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-top: 14px;
+            padding-top: 12px;
+            border-top: 1px solid var(--border);
+        }
+
+        .pager-info {
+            font-size: 12px;
+            color: var(--text-dim);
+            font-family: var(--mono);
+        }
+
+        .pager-btns {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+
+        .pager-btn {
+            min-width: 30px;
+            height: 30px;
+            padding: 0 9px;
+            border-radius: 7px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text-mid);
+            font-family: var(--font);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .pager-btn:hover:not(:disabled) {
+            border-color: var(--accent);
+            color: var(--accent-2);
+        }
+
+        .pager-btn.active {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+        }
+
+        .pager-btn:disabled {
+            opacity: .45;
+            cursor: not-allowed;
+        }
+
+        .pager-dots {
+            font-size: 12px;
+            color: var(--text-faint);
+            padding: 0 4px;
+        }
+
         .table-wrap {
             border-radius: var(--radius-sm);
             border: 1px solid var(--border);
@@ -1067,6 +1193,47 @@
                 </div>
             </div>
 
+            <div class="filter-row">
+                <div class="filter-group">
+                    <span class="filter-lbl">Sort</span>
+                    <select class="filter-select" id="sortSelect" aria-label="Sort scans">
+                        <option value="latest" selected>Latest first</option>
+                        <option value="oldest">First (Oldest) first</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <span class="filter-lbl">Source</span>
+                    <select class="filter-select" id="sourceFilter" aria-label="Filter by source">
+                        <option value="all" selected>All Sources</option>
+                        <option value="chatbot">Chatbot</option>
+                        <option value="label_scanner">Label Scanner</option>
+                        <option value="unknown">Unknown</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <span class="filter-lbl">Brand</span>
+                    <select class="filter-select" id="brandFilter" aria-label="Filter by brand">
+                        <option value="all" selected>All Brands</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <span class="filter-lbl">Appliance</span>
+                    <select class="filter-select" id="applianceFilter" aria-label="Filter by appliance">
+                        <option value="all" selected>All Appliances</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <span class="filter-lbl">Per Page</span>
+                    <select class="filter-select" id="pageSizeSelect" aria-label="Rows per page">
+                        <option value="10">10</option>
+                        <option value="25" selected>25</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                    </select>
+                </div>
+                <button type="button" class="filter-reset-btn" id="resetFiltersBtn" style="display:none">Reset filters</button>
+            </div>
+
             <div class="table-wrap">
                 <table>
                     <thead>
@@ -1087,6 +1254,7 @@
                     </tbody>
                 </table>
             </div>
+            <div class="pager-bar" id="scanPager"></div>
         </div>
     </main>
 
@@ -1106,7 +1274,9 @@
         });
 
         let currentRange = "daily", customStart = "", customEnd = "";
-        let allScans = [], statusFilter = "all", siteFilter = "all";
+        let statusFilter = "all", siteFilter = "all";
+        let sortOrder = "latest", sourceFilter = "all", brandFilter = "all", applianceFilter = "all", searchQuery = "";
+        let currentPage = 1, pageSize = 25;
 
         const fmt = n => (n == null ? "—" : Number(n).toLocaleString());
         const esc = s => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -1153,7 +1323,7 @@
             return {cls: "failed", text: "Unreadable"};
         }
 
-        function populateSiteFilter(scans) {
+        function populateSiteFilter(sitesFromApi) {
             const bar = document.getElementById("storeFilter");
             if (!bar) return;
             const prev = siteFilter;
@@ -1161,10 +1331,10 @@
             const seen = new Set();
 
             (STORES || []).forEach(st => {
-                const val = String(st.domain || st.key || "").trim();
+                const val = String(st.key || st.domain || "").trim();
                 if (!val || seen.has(val.toLowerCase())) return;
                 seen.add(val.toLowerCase());
-                if (st.key) seen.add(String(st.key).trim().toLowerCase());
+                if (st.domain) seen.add(String(st.domain).trim().toLowerCase());
                 opts.push({
                     value: val,
                     label: st.label || st.key || val,
@@ -1172,8 +1342,8 @@
                 });
             });
 
-            (scans || []).forEach(s => {
-                const val = String(s.site || "").trim();
+            (sitesFromApi || []).forEach(site => {
+                const val = String(site || "").trim();
                 if (!val || seen.has(val.toLowerCase())) return;
                 seen.add(val.toLowerCase());
                 opts.push({value: val, label: val, color: ""});
@@ -1192,46 +1362,36 @@
                     bar.querySelectorAll(".filter-pill").forEach(b => b.classList.remove("active"));
                     btn.classList.add("active");
                     siteFilter = btn.dataset.site || "all";
-                    renderTable();
+                    currentPage = 1;
+                    loadScans(currentRange);
                 });
             });
         }
 
-        function matchesSiteFilter(s, filterVal) {
-            if (!filterVal || filterVal === "all") return true;
-            const target = filterVal.toLowerCase();
-            const site = String(s.site || "").trim().toLowerCase();
-            const shop = String(s.shop || "").trim().toLowerCase();
-            if (site === target || shop === target) return true;
-            const matchStore = (STORES || []).find(
-                st => String(st.domain || "").toLowerCase() === target || String(st.key || "").toLowerCase() === target
-            );
-            if (!matchStore) return false;
-            const mk = String(matchStore.key || "").toLowerCase();
-            const md = String(matchStore.domain || "").toLowerCase();
-            return (shop && shop === mk) || (site && (site === md || site === mk));
+        function populateFacetSelect(elId, values, currentVal, allLabel) {
+            const el = document.getElementById(elId);
+            if (!el) return prevOrDefault(currentVal);
+            function prevOrDefault(v) {return v || "all";}
+            const list = Array.isArray(values) ? values : [];
+            const keep = currentVal !== "all" && list.some(v => v.toLowerCase() === currentVal.toLowerCase()) ? currentVal : "all";
+            el.innerHTML = `<option value="all">${esc(allLabel)}</option>` +
+                list.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+            el.value = keep;
+            return keep;
         }
 
-        function renderKpis(baseScans) {
-            const total = baseScans.length;
-            let found = 0, partial = 0, empty = 0, limitErr = 0, apiErr = 0;
-            const sessions = new Set();
-
-            baseScans.forEach(s => {
-                if (s.session_id) sessions.add(s.session_id);
-                if (s.status === "found") found++;
-                else if (s.status === "partial") partial++;
-                else {
-                    const ek = errorKind(s);
-                    if (ek === "limit") limitErr++;
-                    else if (ek === "api") apiErr++;
-                    else empty++;
-                }
-            });
+        function renderKpisFromSummary(data) {
+            const total = Number(data.total_scans || 0);
+            const found = Number(data.model_found_count || 0);
+            const partial = Number(data.partial_count || 0);
+            const empty = Number(data.unreadable_count || 0);
+            const limitErr = Number(data.limit_error_count || 0);
+            const apiErr = Number(data.api_error_count || 0);
+            const sessions = Number(data.unique_sessions || 0);
 
             const rate = total > 0 ? ((found / total) * 100).toFixed(1) : "0.0";
             document.getElementById("kpiTotal").textContent = fmt(total);
-            document.getElementById("kpiSessions").textContent = `${fmt(sessions.size)} unique sessions`;
+            document.getElementById("kpiSessions").textContent = `${fmt(sessions)} unique sessions`;
             document.getElementById("kpiFound").textContent = fmt(found);
             document.getElementById("kpiRate").textContent = `${rate}% success rate`;
             document.getElementById("kpiPartial").textContent = fmt(partial);
@@ -1240,37 +1400,72 @@
             document.getElementById("kpiErrorSplit").textContent = `${fmt(limitErr)} limit/429 · ${fmt(apiErr)} other error`;
         }
 
-        function renderTable() {
-            const body = document.getElementById("scanTableBody");
-            const q = document.getElementById("searchInput").value.trim().toLowerCase();
-
-            // Store/Site determines KPI totals and table base
-            const baseScans = allScans.filter(s => matchesSiteFilter(s, siteFilter));
-
-            renderKpis(baseScans);
-
-            const filtered = baseScans.filter(s => {
-                if (statusFilter === "found" && s.status !== "found") return false;
-                if (statusFilter === "partial" && s.status !== "partial") return false;
-                if (statusFilter === "unreadable" && !(s.status === "failed" && errorKind(s) === "empty")) return false;
-                if (statusFilter === "error" && !(s.status === "failed" && (errorKind(s) === "limit" || errorKind(s) === "api"))) return false;
-                if (!q) return true;
-                const hay = [s.brand, s.model_number, s.appliance_type, s.error, s.site, s.source, s.session_id].join(" ").toLowerCase();
-                return hay.includes(q);
+        function renderPager(page, totalPages, totalItems, size) {
+            const el = document.getElementById("scanPager");
+            if (!el) return;
+            if (!totalItems || totalItems <= 0) {
+                el.style.display = "none";
+                el.innerHTML = "";
+                return;
+            }
+            el.style.display = "flex";
+            const startIdx = (page - 1) * size + 1;
+            const endIdx = Math.min(totalItems, page * size);
+            const pages = [];
+            if (totalPages <= 7) {
+                for (let p = 1; p <= totalPages; p++) pages.push(p);
+            } else {
+                pages.push(1);
+                if (page > 3) pages.push("...");
+                for (let p = Math.max(2, page - 1); p <= Math.min(totalPages - 1, page + 1); p++) pages.push(p);
+                if (page < totalPages - 2) pages.push("...");
+                pages.push(totalPages);
+            }
+            el.innerHTML = `
+                <div class="pager-info">Showing ${fmt(startIdx)}–${fmt(endIdx)} of ${fmt(totalItems)}</div>
+                <div class="pager-btns">
+                    <button type="button" class="pager-btn" data-p="${page - 1}" ${page <= 1 ? "disabled" : ""}>Prev</button>
+                    ${pages.map(p => p === "..."
+                        ? `<span class="pager-dots">…</span>`
+                        : `<button type="button" class="pager-btn ${p === page ? "active" : ""}" data-p="${p}">${p}</button>`
+                    ).join("")}
+                    <button type="button" class="pager-btn" data-p="${page + 1}" ${page >= totalPages ? "disabled" : ""}>Next</button>
+                </div>
+            `;
+            el.querySelectorAll("button[data-p]").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    const nextP = parseInt(btn.dataset.p, 10);
+                    if (nextP >= 1 && nextP <= totalPages && nextP !== page) {
+                        currentPage = nextP;
+                        loadScans(currentRange);
+                    }
+                });
             });
+        }
 
-            if (!filtered.length) {
+        function syncResetButton() {
+            const btn = document.getElementById("resetFiltersBtn");
+            if (!btn) return;
+            const dirty = statusFilter !== "all" || sortOrder !== "latest" || sourceFilter !== "all" ||
+                brandFilter !== "all" || applianceFilter !== "all" || Boolean(searchQuery);
+            btn.style.display = dirty ? "inline-flex" : "none";
+        }
+
+        function renderRows(scans, page, size) {
+            const body = document.getElementById("scanTableBody");
+            if (!scans.length) {
                 body.innerHTML = `<tr class="empty-row"><td colspan="9">No label scans match this filter.</td></tr>`;
                 return;
             }
 
-            body.innerHTML = filtered.map((s, idx) => {
+            body.innerHTML = scans.map((s, idx) => {
+                const rowNum = (page - 1) * size + idx + 1;
                 const src = normSource(s.source);
                 const st = statusLabel(s);
                 const siteVal = String(s.site || "").trim();
                 return `
                 <tr>
-                    <td class="mono">${idx + 1}</td>
+                    <td class="mono">${rowNum}</td>
                     <td class="mono">${esc(fmtTime(s.created_at))}</td>
                     <td><span class="source-pill ${esc(src)}">${sourceLabel(src)}</span></td>
                     <td>${siteVal ? `<span class="site-tag">${esc(siteVal)}</span>` : "—"}</td>
@@ -1289,23 +1484,55 @@
 
         async function loadScans(range) {
             currentRange = range;
+            syncResetButton();
             const labels = {daily: "Today", weekly: "Last 7 days", monthly: "This month", custom: `${customStart} → ${customEnd}`};
             document.getElementById("scanRangeLabel").textContent = `Period: ${labels[range] || range}`;
             document.getElementById("scanTableBody").innerHTML = `<tr class="empty-row"><td colspan="9">Loading…</td></tr>`;
 
             try {
-                const res = await fetch(`${BASE_URL}/api/analytics/label-scans?${rangeQS(range)}`);
+                const qs = new URLSearchParams({
+                    page: String(currentPage),
+                    page_size: String(pageSize),
+                    sort: sortOrder,
+                    status: statusFilter,
+                    source: sourceFilter,
+                    brand: brandFilter,
+                    appliance: applianceFilter,
+                });
+                if (siteFilter && siteFilter !== "all") qs.set("shop", siteFilter);
+                if (searchQuery) qs.set("q", searchQuery);
+
+                const res = await fetch(`${BASE_URL}/api/analytics/label-scans?${rangeQS(range)}&${qs.toString()}`);
                 const data = await res.json();
                 if (!data || data.status !== "success") throw new Error(data.message || "Failed");
 
-                allScans = data.scans || [];
-                populateSiteFilter(allScans);
-                renderTable();
+                const scans = data.scans || [];
+                const page = data.page || 1;
+                const size = data.page_size || pageSize;
+                const totalFiltered = data.filtered_total != null ? data.filtered_total : scans.length;
+                const totalPages = data.total_pages || 1;
+                const facets = data.facets || {};
+
+                populateSiteFilter(facets.sites || []);
+                brandFilter = populateFacetSelect("brandFilter", facets.brands || [], brandFilter, "All Brands");
+                applianceFilter = populateFacetSelect("applianceFilter", facets.appliances || [], applianceFilter, "All Appliances");
+
+                renderKpisFromSummary(data);
+                document.getElementById("scanRangeLabel").textContent =
+                    `Period: ${labels[range] || range} · ${fmt(totalFiltered)} matching scan${totalFiltered !== 1 ? "s" : ""}`;
+                renderRows(scans, page, size);
+                renderPager(page, totalPages, totalFiltered, size);
             } catch (e) {
                 console.error("label-scans:", e);
                 document.getElementById("scanTableBody").innerHTML =
                     `<tr class="empty-row"><td colspan="9">Failed to load label scan analytics.</td></tr>`;
+                renderPager(1, 1, 0, pageSize);
             }
+        }
+
+        function debounce(fn, ms = 320) {
+            let t;
+            return (...args) => {clearTimeout(t); t = setTimeout(() => fn(...args), ms);};
         }
 
         document.querySelectorAll("#statusFilter .filter-pill").forEach(btn => {
@@ -1313,10 +1540,56 @@
                 document.querySelectorAll("#statusFilter .filter-pill").forEach(b => b.classList.remove("active"));
                 btn.classList.add("active");
                 statusFilter = btn.dataset.status;
-                renderTable();
+                currentPage = 1;
+                loadScans(currentRange);
             });
         });
-        document.getElementById("searchInput").addEventListener("input", renderTable);
+        document.getElementById("searchInput").addEventListener("input", debounce(e => {
+            searchQuery = e.target.value.trim();
+            currentPage = 1;
+            loadScans(currentRange);
+        }));
+        document.getElementById("sortSelect").addEventListener("change", e => {
+            sortOrder = e.target.value;
+            currentPage = 1;
+            loadScans(currentRange);
+        });
+        document.getElementById("sourceFilter").addEventListener("change", e => {
+            sourceFilter = e.target.value;
+            currentPage = 1;
+            loadScans(currentRange);
+        });
+        document.getElementById("brandFilter").addEventListener("change", e => {
+            brandFilter = e.target.value;
+            currentPage = 1;
+            loadScans(currentRange);
+        });
+        document.getElementById("applianceFilter").addEventListener("change", e => {
+            applianceFilter = e.target.value;
+            currentPage = 1;
+            loadScans(currentRange);
+        });
+        document.getElementById("pageSizeSelect").addEventListener("change", e => {
+            pageSize = parseInt(e.target.value, 10) || 25;
+            currentPage = 1;
+            loadScans(currentRange);
+        });
+        document.getElementById("resetFiltersBtn").addEventListener("click", () => {
+            statusFilter = "all";
+            sortOrder = "latest";
+            sourceFilter = "all";
+            brandFilter = "all";
+            applianceFilter = "all";
+            searchQuery = "";
+            currentPage = 1;
+            document.querySelectorAll("#statusFilter .filter-pill").forEach(b => b.classList.toggle("active", b.dataset.status === "all"));
+            document.getElementById("sortSelect").value = "latest";
+            document.getElementById("sourceFilter").value = "all";
+            document.getElementById("brandFilter").value = "all";
+            document.getElementById("applianceFilter").value = "all";
+            document.getElementById("searchInput").value = "";
+            loadScans(currentRange);
+        });
 
         const pop = document.getElementById("datePop"), dErr = document.getElementById("dateErr");
         const dFrom = document.getElementById("dateFrom"), dTo = document.getElementById("dateTo");

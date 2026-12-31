@@ -731,6 +731,162 @@
             display: flex;
             align-items: center;
             gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .table-tools {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .filter-bar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            padding: 12px 26px;
+            background: var(--surface2);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .filter-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .filter-lbl {
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            letter-spacing: .5px;
+            white-space: nowrap;
+        }
+
+        .filter-select {
+            height: 32px;
+            padding: 0 10px;
+            font-family: var(--font);
+            font-size: 12.5px;
+            font-weight: 500;
+            color: var(--text);
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        .filter-select:focus {
+            border-color: var(--accent);
+        }
+
+        .filter-reset-btn,
+        .bucket-clear-btn {
+            height: 32px;
+            padding: 0 11px;
+            font-family: var(--font);
+            font-size: 12px;
+            font-weight: 600;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text-mid);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .filter-reset-btn:hover,
+        .bucket-clear-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent-2);
+        }
+
+        .bucket-clear-btn {
+            background: var(--blue-soft);
+            color: var(--accent-2);
+            border-color: rgba(10, 166, 180, .3);
+        }
+
+        .pager-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            padding: 12px 20px;
+            border-top: 1px solid var(--border);
+            background: var(--surface2);
+        }
+
+        .pager-info {
+            font-size: 12px;
+            color: var(--text-dim);
+            font-family: var(--mono);
+        }
+
+        .pager-btns {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+
+        .pager-btn {
+            min-width: 30px;
+            height: 30px;
+            padding: 0 9px;
+            border-radius: 7px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text-mid);
+            font-family: var(--font);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .pager-btn:hover:not(:disabled) {
+            border-color: var(--accent);
+            color: var(--accent-2);
+        }
+
+        .pager-btn.active {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+        }
+
+        .pager-btn:disabled {
+            opacity: .45;
+            cursor: not-allowed;
+        }
+
+        .pager-dots {
+            font-size: 12px;
+            color: var(--text-faint);
+            padding: 0 4px;
+        }
+
+        .intent-pill.order_inquiry,
+        .intent-pill.support_request,
+        .intent-pill.howto {
+            background: var(--surface3);
+            color: var(--text-mid);
+            border: 1px solid var(--border-strong);
+        }
+
+        .ev-flag.rate {
+            background: var(--amber-soft);
+            color: #b45309;
         }
 
         .search-box {
@@ -2387,7 +2543,24 @@
                     <h2>Add to Cart Events</h2>
                     <p>How many times users clicked Add to Cart — ranked by product</p>
                 </div>
-                <span class="badge-count" id="cartBadge">—</span>
+                <div class="table-tools">
+                    <div class="search-box" style="min-width:190px;padding:4px 10px 4px 28px;">
+                        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                        <input type="text" id="cartSearch" placeholder="Filter part or store…">
+                    </div>
+                    <select class="filter-select" id="cartSort" aria-label="Sort cart events">
+                        <option value="most_clicks">Most Clicks</option>
+                        <option value="least_clicks">Fewest Clicks</option>
+                        <option value="latest">Latest Added</option>
+                        <option value="oldest">Oldest Added</option>
+                    </select>
+                    <select class="filter-select" id="cartPageSize" aria-label="Cart rows per page">
+                        <option value="10" selected>10 / page</option>
+                        <option value="25">25 / page</option>
+                        <option value="50">50 / page</option>
+                    </select>
+                    <span class="badge-count" id="cartBadge">—</span>
+                </div>
             </div>
 
             <!-- KPI row -->
@@ -2454,6 +2627,7 @@
                     </tbody>
                 </table>
             </div>
+            <div class="pager-bar" id="cartPager"></div>
         </div>
 
 
@@ -2465,7 +2639,24 @@
                     <p>How many times users clicked View details (sent to the store with source=partfinder) — ranked by
                         product</p>
                 </div>
-                <span class="badge-count" id="clickBadge">—</span>
+                <div class="table-tools">
+                    <div class="search-box" style="min-width:190px;padding:4px 10px 4px 28px;">
+                        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                        <input type="text" id="clickSearch" placeholder="Filter part, model or store…">
+                    </div>
+                    <select class="filter-select" id="clickSort" aria-label="Sort click events">
+                        <option value="most_clicks">Most Clicks</option>
+                        <option value="least_clicks">Fewest Clicks</option>
+                        <option value="latest">Latest Clicked</option>
+                        <option value="oldest">Oldest Clicked</option>
+                    </select>
+                    <select class="filter-select" id="clickPageSize" aria-label="Click rows per page">
+                        <option value="10" selected>10 / page</option>
+                        <option value="25">25 / page</option>
+                        <option value="50">50 / page</option>
+                    </select>
+                    <span class="badge-count" id="clickBadge">—</span>
+                </div>
             </div>
 
             <div class="cart-kpi-row">
@@ -2528,6 +2719,7 @@
                     </tbody>
                 </table>
             </div>
+            <div class="pager-bar" id="clickPager"></div>
         </div>
 
         <div class="section-label">Chat Sessions</div>
@@ -2538,15 +2730,73 @@
                     <p>Click any session to view the full conversation</p>
                 </div>
                 <div class="sessions-panel-tools">
+                    <button type="button" class="bucket-clear-btn" id="bucketFilterTag" style="display:none"></button>
                     <div class="search-box">
                         <svg viewBox="0 0 24 24">
                             <circle cx="11" cy="11" r="8" />
                             <line x1="21" y1="21" x2="16.65" y2="16.65" />
                         </svg>
-                        <input type="text" id="sessionSearch" placeholder="Search session ID, store, intent…">
+                        <input type="text" id="sessionSearch" placeholder="Search session ID, message, model, store…">
                     </div>
                     <span class="badge-count" id="sessionsCount">—</span>
                 </div>
+            </div>
+            <div class="filter-bar">
+                <div class="filter-group">
+                    <span class="filter-lbl">Sort</span>
+                    <select class="filter-select" id="sessionSort" aria-label="Sort sessions">
+                        <option value="latest" selected>Latest first</option>
+                        <option value="oldest">First (Oldest) first</option>
+                        <option value="most_msgs">Most messages</option>
+                        <option value="most_tokens">Most tokens</option>
+                        <option value="longest">Longest duration</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <span class="filter-lbl">Messages</span>
+                    <select class="filter-select" id="sessionMsgFilter" aria-label="Filter by message count">
+                        <option value="all" selected>All messages</option>
+                        <option value="1">&gt; 1 message (2+)</option>
+                        <option value="2">&gt; 2 messages (3+)</option>
+                        <option value="3">&gt; 3 messages (4+)</option>
+                        <option value="4">&gt; 4 messages (5+)</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <span class="filter-lbl">Intent</span>
+                    <select class="filter-select" id="sessionIntentFilter" aria-label="Filter by intent">
+                        <option value="all" selected>All Intents</option>
+                        <option value="product_search">Product Search</option>
+                        <option value="compatibility">Compatibility Check</option>
+                        <option value="troubleshooting">Troubleshooting</option>
+                        <option value="generic_product">Generic Product</option>
+                        <option value="fallback">Fallback</option>
+                        <option value="order_inquiry">Order Inquiry</option>
+                        <option value="support_request">Support Request</option>
+                        <option value="howto">How-To Guide</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <span class="filter-lbl">Activity</span>
+                    <select class="filter-select" id="sessionActivityFilter" aria-label="Filter by session activity">
+                        <option value="all" selected>All Activity</option>
+                        <option value="add_to_cart">Added to Cart</option>
+                        <option value="view_details">Viewed Details</option>
+                        <option value="any_click">Any Product Click</option>
+                        <option value="has_label_scan">Has Label Scan</option>
+                        <option value="rated">Rated Chat</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <span class="filter-lbl">Per Page</span>
+                    <select class="filter-select" id="sessionPageSize" aria-label="Sessions per page">
+                        <option value="10">10</option>
+                        <option value="20" selected>20</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                    </select>
+                </div>
+                <button type="button" class="filter-reset-btn" id="sessionResetBtn" style="display:none">Reset filters</button>
             </div>
             <div id="sessionList">
                 <div class="empty-state">
@@ -2554,6 +2804,7 @@
                     <div>Loading sessions…</div>
                 </div>
             </div>
+            <div class="pager-bar" id="sessionsPager"></div>
         </div>
     </main>
 
@@ -2584,6 +2835,9 @@
             troubleshooting: {label: "Troubleshooting", color: "#8b5cf6"},
             generic_product: {label: "Generic Product", color: "#f59e0b"},
             fallback: {label: "Fallback", color: "#f43f5e"},
+            order_inquiry: {label: "Order Inquiry", color: "#64748b"},
+            support_request: {label: "Support Request", color: "#64748b"},
+            howto: {label: "How-To Guide", color: "#64748b"},
         };
         const BASE_URL = "{{BASE_URL}}";
         const STORES = {{ ANALYTICS_STORES | tojson }};
@@ -2602,6 +2856,60 @@
 
         let currentRange = "daily", currentShop = "all", currentSessions = [], chart = null;
         let customStart = "", customEnd = "";
+        const cartState = {page: 1, pageSize: 10, sort: "most_clicks", q: ""};
+        const clickState = {page: 1, pageSize: 10, sort: "most_clicks", q: ""};
+        const sessState = {
+            bucket: "",
+            page: 1,
+            pageSize: 20,
+            sort: "latest",
+            minMessagesGt: "all",
+            intent: "all",
+            activity: "all",
+            q: "",
+        };
+
+        function renderPager(elId, page, totalPages, totalItems, pageSize, onPage) {
+            const el = document.getElementById(elId);
+            if (!el) return;
+            if (!totalItems || totalItems <= 0) {
+                el.style.display = "none";
+                el.innerHTML = "";
+                return;
+            }
+            el.style.display = "flex";
+            const startIdx = (page - 1) * pageSize + 1;
+            const endIdx = Math.min(totalItems, page * pageSize);
+
+            const pages = [];
+            if (totalPages <= 7) {
+                for (let p = 1; p <= totalPages; p++) pages.push(p);
+            } else {
+                pages.push(1);
+                if (page > 3) pages.push("...");
+                for (let p = Math.max(2, page - 1); p <= Math.min(totalPages - 1, page + 1); p++) pages.push(p);
+                if (page < totalPages - 2) pages.push("...");
+                pages.push(totalPages);
+            }
+
+            el.innerHTML = `
+                <div class="pager-info">Showing ${fmt(startIdx)}–${fmt(endIdx)} of ${fmt(totalItems)}</div>
+                <div class="pager-btns">
+                    <button type="button" class="pager-btn" data-p="${page - 1}" ${page <= 1 ? "disabled" : ""}>Prev</button>
+                    ${pages.map(p => p === "..."
+                        ? `<span class="pager-dots">…</span>`
+                        : `<button type="button" class="pager-btn ${p === page ? "active" : ""}" data-p="${p}">${p}</button>`
+                    ).join("")}
+                    <button type="button" class="pager-btn" data-p="${page + 1}" ${page >= totalPages ? "disabled" : ""}>Next</button>
+                </div>
+            `;
+            el.querySelectorAll("button[data-p]").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    const nextP = parseInt(btn.dataset.p, 10);
+                    if (nextP >= 1 && nextP <= totalPages && nextP !== page) onPage(nextP);
+                });
+            });
+        }
         const rangeQS = r => {
             const base = r === "custom"
                 ? `range=custom&start=${customStart}&end=${customEnd}`
@@ -2678,6 +2986,10 @@
         function selectShop(shopKey) {
             const next = shopKey || "all";
             currentShop = (next !== "all" && currentShop === next) ? "all" : next;
+            cartState.page = 1;
+            clickState.page = 1;
+            sessState.page = 1;
+            sessState.bucket = "";
             syncStoreUI();
             loadDashboard(currentRange);
         }
@@ -2760,6 +3072,9 @@
 
                 renderChart(data.intent_timeseries || {labels: [], series: {}});
 
+                sessState.page = 1;
+                cartState.page = 1;
+                clickState.page = 1;
                 await loadSessions("");
                 loadCartEvents(range);
                 loadClickEvents(range);
@@ -2775,13 +3090,23 @@
                 `<tr class="cart-empty-row"><td colspan="5">Loading…</td></tr>`;
 
             try {
-                const res = await fetch(`${BASE_URL}/api/analytics/cart-events?${rangeQS(range)}`);
+                const qs = new URLSearchParams({
+                    page: String(cartState.page),
+                    page_size: String(cartState.pageSize),
+                    sort: cartState.sort,
+                });
+                if (cartState.q) qs.set("q", cartState.q);
+                const res = await fetch(`${BASE_URL}/api/analytics/cart-events?${rangeQS(range)}&${qs.toString()}`);
                 const data = await res.json();
                 if (!data || data.status !== "success") throw new Error(data.message || "error");
 
                 const total = data.total_events || 0;
                 const products = data.by_product || [];
-                const maxCount = products.length ? products[0].count : 1;
+                const page = data.page || 1;
+                const pageSize = data.page_size || cartState.pageSize;
+                const totalItems = data.total_items != null ? data.total_items : products.length;
+                const totalPages = data.total_pages || 1;
+                const maxCount = products.length ? Math.max(...products.map(p => p.count || 0), 1) : 1;
 
                 document.getElementById("cartTotal").textContent = fmt(total);
                 document.getElementById("cartUniqueProducts").textContent = fmt(data.unique_products || 0);
@@ -2790,15 +3115,17 @@
 
                 if (!products.length) {
                     document.getElementById("cartTableBody").innerHTML =
-                        `<tr class="cart-empty-row"><td colspan="5">No add-to-cart events in this period.</td></tr>`;
+                        `<tr class="cart-empty-row"><td colspan="5">No add-to-cart events match this filter.</td></tr>`;
+                    renderPager("cartPager", 1, 1, 0, pageSize, () => {});
                     return;
                 }
 
                 document.getElementById("cartTableBody").innerHTML = products.map((p, i) => {
+                    const rank = (page - 1) * pageSize + i + 1;
                     const pct = Math.round((p.count / maxCount) * 100);
                     const share = total > 0 ? ((p.count / total) * 100).toFixed(1) : "0.0";
                     return `<tr>
-        <td class="ct-rank">${i + 1}</td>
+        <td class="ct-rank">${rank}</td>
         <td>${partCell(p)}</td>
         <td class="ct-count">${fmt(p.count)}</td>
         <td>
@@ -2810,10 +3137,16 @@
         <td class="ct-time">${fmtTime(p.last_added)}</td>
       </tr>`;
                 }).join("");
+
+                renderPager("cartPager", page, totalPages, totalItems, pageSize, nextPage => {
+                    cartState.page = nextPage;
+                    loadCartEvents(currentRange);
+                });
             } catch (e) {
                 console.error("cart-events:", e);
                 document.getElementById("cartTableBody").innerHTML =
                     `<tr class="cart-empty-row"><td colspan="5">Failed to load cart events.</td></tr>`;
+                renderPager("cartPager", 1, 1, 0, cartState.pageSize, () => {});
             }
         }
 
@@ -2846,13 +3179,23 @@
                 `<tr class="cart-empty-row"><td colspan="5">Loading…</td></tr>`;
 
             try {
-                const res = await fetch(`${BASE_URL}/api/analytics/click-events?${rangeQS(range)}`);
+                const qs = new URLSearchParams({
+                    page: String(clickState.page),
+                    page_size: String(clickState.pageSize),
+                    sort: clickState.sort,
+                });
+                if (clickState.q) qs.set("q", clickState.q);
+                const res = await fetch(`${BASE_URL}/api/analytics/click-events?${rangeQS(range)}&${qs.toString()}`);
                 const data = await res.json();
                 if (!data || data.status !== "success") throw new Error(data.message || "error");
 
                 const total = data.total_events || 0;
                 const products = data.by_product || [];
-                const maxCount = products.length ? products[0].count : 1;
+                const page = data.page || 1;
+                const pageSize = data.page_size || clickState.pageSize;
+                const totalItems = data.total_items != null ? data.total_items : products.length;
+                const totalPages = data.total_pages || 1;
+                const maxCount = products.length ? Math.max(...products.map(p => p.count || 0), 1) : 1;
 
                 document.getElementById("clickTotal").textContent = fmt(total);
                 document.getElementById("clickUniqueProducts").textContent = fmt(data.unique_products || 0);
@@ -2861,15 +3204,17 @@
 
                 if (!products.length) {
                     document.getElementById("clickTableBody").innerHTML =
-                        `<tr class="cart-empty-row"><td colspan="5">No View details clicks in this period.</td></tr>`;
+                        `<tr class="cart-empty-row"><td colspan="5">No View details clicks match this filter.</td></tr>`;
+                    renderPager("clickPager", 1, 1, 0, pageSize, () => {});
                     return;
                 }
 
                 document.getElementById("clickTableBody").innerHTML = products.map((p, i) => {
+                    const rank = (page - 1) * pageSize + i + 1;
                     const pct = Math.round((p.count / maxCount) * 100);
                     const share = total > 0 ? ((p.count / total) * 100).toFixed(1) : "0.0";
                     return `<tr>
-        <td class="ct-rank">${i + 1}</td>
+        <td class="ct-rank">${rank}</td>
         <td>${partCell(p)}</td>
         <td class="ct-count">${fmt(p.count)}</td>
         <td>
@@ -2881,10 +3226,16 @@
         <td class="ct-time">${fmtTime(p.last_clicked)}</td>
       </tr>`;
                 }).join("");
+
+                renderPager("clickPager", page, totalPages, totalItems, pageSize, nextPage => {
+                    clickState.page = nextPage;
+                    loadClickEvents(currentRange);
+                });
             } catch (e) {
                 console.error("click-events:", e);
                 document.getElementById("clickTableBody").innerHTML =
                     `<tr class="cart-empty-row"><td colspan="5">Failed to load click events.</td></tr>`;
+                renderPager("clickPager", 1, 1, 0, clickState.pageSize, () => {});
             }
         }
 
@@ -2975,6 +3326,7 @@
                     },
                     onClick: async (e, els) => {
                         if (!els.length) return;
+                        sessState.page = 1;
                         await loadSessions(rawLabels[els[0].index] || "");
                     }
                 },
@@ -2982,29 +3334,76 @@
             });
         }
 
-        /* ── sessions ── */
-        async function loadSessions(bucket) {
-            const listEl = document.getElementById("sessionList");
-            listEl.innerHTML = '<div class="empty-state"><div class="spinner"></div><div>Loading…</div></div>';
-            try {
-                const url = `${BASE_URL}/api/analytics/chats?${rangeQS(currentRange)}&bucket=${encodeURIComponent(bucket)}`;
-                const res = await fetch(url);
-                const data = await res.json();
-                currentSessions = data.sessions || [];
-                renderSessions(currentSessions);
-            } catch (e) {
-                listEl.innerHTML = '<div class="empty-state">Failed to load sessions.</div>';
+        function syncSessionFilterUI() {
+            const bBtn = document.getElementById("bucketFilterTag");
+            if (bBtn) {
+                if (sessState.bucket) {
+                    bBtn.style.display = "inline-flex";
+                    bBtn.textContent = `Time: ${sessState.bucket} ×`;
+                } else {
+                    bBtn.style.display = "none";
+                }
+            }
+            const rBtn = document.getElementById("sessionResetBtn");
+            if (rBtn) {
+                const dirty = sessState.sort !== "latest" ||
+                    sessState.minMessagesGt !== "all" ||
+                    sessState.intent !== "all" ||
+                    sessState.activity !== "all" ||
+                    Boolean(sessState.q) ||
+                    Boolean(sessState.bucket);
+                rBtn.style.display = dirty ? "inline-flex" : "none";
             }
         }
 
-        function renderSessions(sessions) {
+        /* ── sessions (backend paginated + filtered) ── */
+        async function loadSessions(bucket) {
+            if (bucket !== undefined) sessState.bucket = bucket;
+            syncSessionFilterUI();
             const listEl = document.getElementById("sessionList");
-            document.getElementById("sessionsCount").textContent = `${sessions.length} session${sessions.length !== 1 ? "s" : ""}`;
+            listEl.innerHTML = '<div class="empty-state"><div class="spinner"></div><div>Loading…</div></div>';
+            try {
+                const qs = new URLSearchParams({
+                    bucket: sessState.bucket || "",
+                    page: String(sessState.page),
+                    page_size: String(sessState.pageSize),
+                    sort: sessState.sort,
+                });
+                if (sessState.minMessagesGt && sessState.minMessagesGt !== "all") {
+                    qs.set("min_messages_gt", sessState.minMessagesGt);
+                }
+                if (sessState.intent && sessState.intent !== "all") {
+                    qs.set("intent", sessState.intent);
+                }
+                if (sessState.activity && sessState.activity !== "all") {
+                    qs.set("activity", sessState.activity);
+                }
+                if (sessState.q) qs.set("q", sessState.q);
+
+                const url = `${BASE_URL}/api/analytics/chats?${rangeQS(currentRange)}&${qs.toString()}`;
+                const res = await fetch(url);
+                const data = await res.json();
+                currentSessions = data.sessions || [];
+                const total = data.total != null ? data.total : currentSessions.length;
+                const page = data.page || 1;
+                const pageSize = data.page_size || sessState.pageSize;
+                const totalPages = data.total_pages || 1;
+                renderSessions(currentSessions, total, page, pageSize, totalPages);
+            } catch (e) {
+                listEl.innerHTML = '<div class="empty-state">Failed to load sessions.</div>';
+                renderPager("sessionsPager", 1, 1, 0, sessState.pageSize, () => {});
+            }
+        }
+
+        function renderSessions(sessions, total = sessions.length, page = 1, pageSize = 20, totalPages = 1) {
+            const listEl = document.getElementById("sessionList");
+            document.getElementById("sessionsCount").textContent = `${fmt(total)} session${total !== 1 ? "s" : ""}`;
             if (!sessions.length) {
                 listEl.innerHTML = `<div class="empty-state">
       <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-      <div>No sessions in this period.</div>
+      <div>No sessions match these filters.</div>
     </div>`;
+                renderPager("sessionsPager", 1, 1, 0, pageSize, () => {});
                 return;
             }
             listEl.innerHTML = sessions.map((s, i) => {
@@ -3013,11 +3412,10 @@
                 const tIn = (s.messages || []).reduce((a, m) => a + (m.tokens_input || 0), 0);
                 const tOut = (s.messages || []).reduce((a, m) => a + (m.tokens_output || 0), 0);
                 const tTot = s.tokens_total || (tIn + tOut);
-                const firstMsg = ((s.messages || [])[0]?.user_message || "").trim();
+                const firstMsg = (((s.messages || [])[0] && (s.messages || [])[0].user_message) || "").trim();
                 const stPill = storeBadge(s.shop_label || "Unassigned", s.shop_color);
-                const searchTxt = [s.session_id, k, s.shop, s.shop_label, firstMsg].filter(Boolean).join(" ").toLowerCase();
                 return `
-      <div class="session-row" data-search="${escA(searchTxt)}" onclick="openModal(${i})">
+      <div class="session-row" onclick="openModal(${i})">
         <span class="intent-pill ${k}">${INTENTS[k].label}</span>
         <div class="session-main">
           <div class="session-first-msg" title="${escA(firstMsg)}">${esc(firstMsg) || "(no message)"}</div>
@@ -3039,20 +3437,100 @@
       </div>
     `;
             }).join("");
-            const q = document.getElementById("sessionSearch").value.trim().toLowerCase();
-            if (q) {
-                document.querySelectorAll(".session-row").forEach(row => {
-                    row.style.display = row.dataset.search.includes(q) ? "" : "none";
-                });
-            }
+
+            renderPager("sessionsPager", page, totalPages, total, pageSize, nextPage => {
+                sessState.page = nextPage;
+                loadSessions();
+            });
         }
 
-        /* ── search filter ── */
-        document.getElementById("sessionSearch").addEventListener("input", e => {
-            const q = e.target.value.trim().toLowerCase();
-            document.querySelectorAll(".session-row").forEach(row => {
-                row.style.display = !q || row.dataset.search.includes(q) ? "" : "none";
-            });
+        /* ── session, cart, click filters (all backed by server queries) ── */
+        function debounce(fn, ms = 320) {
+            let t;
+            return (...args) => {clearTimeout(t); t = setTimeout(() => fn(...args), ms);};
+        }
+
+        document.getElementById("sessionSearch").addEventListener("input", debounce(e => {
+            sessState.q = e.target.value.trim();
+            sessState.page = 1;
+            loadSessions();
+        }));
+        document.getElementById("sessionSort").addEventListener("change", e => {
+            sessState.sort = e.target.value;
+            sessState.page = 1;
+            loadSessions();
+        });
+        document.getElementById("sessionMsgFilter").addEventListener("change", e => {
+            sessState.minMessagesGt = e.target.value;
+            sessState.page = 1;
+            loadSessions();
+        });
+        document.getElementById("sessionIntentFilter").addEventListener("change", e => {
+            sessState.intent = e.target.value;
+            sessState.page = 1;
+            loadSessions();
+        });
+        document.getElementById("sessionActivityFilter").addEventListener("change", e => {
+            sessState.activity = e.target.value;
+            sessState.page = 1;
+            loadSessions();
+        });
+        document.getElementById("sessionPageSize").addEventListener("change", e => {
+            sessState.pageSize = parseInt(e.target.value, 10) || 20;
+            sessState.page = 1;
+            loadSessions();
+        });
+        document.getElementById("bucketFilterTag").addEventListener("click", () => {
+            sessState.bucket = "";
+            sessState.page = 1;
+            loadSessions();
+        });
+        document.getElementById("sessionResetBtn").addEventListener("click", () => {
+            sessState.bucket = "";
+            sessState.sort = "latest";
+            sessState.minMessagesGt = "all";
+            sessState.intent = "all";
+            sessState.activity = "all";
+            sessState.q = "";
+            sessState.page = 1;
+            document.getElementById("sessionSearch").value = "";
+            document.getElementById("sessionSort").value = "latest";
+            document.getElementById("sessionMsgFilter").value = "all";
+            document.getElementById("sessionIntentFilter").value = "all";
+            document.getElementById("sessionActivityFilter").value = "all";
+            loadSessions();
+        });
+
+        document.getElementById("cartSearch").addEventListener("input", debounce(e => {
+            cartState.q = e.target.value.trim();
+            cartState.page = 1;
+            loadCartEvents(currentRange);
+        }));
+        document.getElementById("cartSort").addEventListener("change", e => {
+            cartState.sort = e.target.value;
+            cartState.page = 1;
+            loadCartEvents(currentRange);
+        });
+        document.getElementById("cartPageSize").addEventListener("change", e => {
+            cartState.pageSize = parseInt(e.target.value, 10) || 10;
+            cartState.page = 1;
+            loadCartEvents(currentRange);
+        });
+
+        document.getElementById("clickSearch").addEventListener("input", debounce(e => {
+            clickState.q = e.target.value.trim();
+            clickState.page = 1;
+            loadClickEvents(currentRange);
+        }));
+        document.getElementById("clickSort").addEventListener("change", e => {
+            clickState.sort = e.target.value;
+            clickState.page = 1;
+            loadClickEvents(currentRange);
+        });
+        document.getElementById("clickPageSize").addEventListener("change", e => {
+            clickState.pageSize = parseInt(e.target.value, 10) || 10;
+            clickState.page = 1;
+            loadClickEvents(currentRange);
         });
 
         /* ── modal ── */
@@ -3145,8 +3623,10 @@
             const ev = s.events || [];
             const cart = ev.filter(e => e.event_type === "add_to_cart").length;
             const view = ev.filter(e => e.event_type === "view_details").length;
+            const rating = s.rating ? `<span class="ev-flag rate">★ ${s.rating}/5</span>` : "";
             return (cart ? `<span class="ev-flag cart">🛒 ${cart} added to cart</span>` : "")
-                + (view ? `<span class="ev-flag view">👁 ${view} details viewed</span>` : "");
+                + (view ? `<span class="ev-flag view">👁 ${view} details viewed</span>` : "")
+                + rating;
         }
 
         function mapEventsToTurns(s) {

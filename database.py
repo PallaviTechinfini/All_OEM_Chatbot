@@ -1200,6 +1200,7 @@ def _get_product_events(
     q: str = "",
 ):
     _, threshold, upper = _bucket_expr(range_, start, end)
+    pe_date_sql = _date_bounds_sql(range_, start, end, "pe.created_at")
     shop_filter = _normalize_shop_filter(shop)
     eff_shop_expr = "COALESCE(NULLIF(pe.shop, ''), NULLIF(s.shop, ''))"
     shop_sql, shop_params = _shop_where_sql(shop_filter, eff_shop_expr)
@@ -1218,8 +1219,7 @@ def _get_product_events(
                 FROM product_events pe
                 LEFT JOIN sessions s ON s.id = pe.session_id
                 WHERE pe.event_type = %s
-                  AND DATE(pe.created_at) >= {threshold}
-                  AND DATE(pe.created_at) <= {upper}
+                  AND {pe_date_sql}
                   {shop_sql}""",
             (event_type, *shop_params),
         )
@@ -1246,8 +1246,7 @@ def _get_product_events(
                     FROM product_events pe
                     LEFT JOIN sessions s ON s.id = pe.session_id
                     WHERE pe.event_type = %s
-                      AND DATE(pe.created_at) >= {threshold}
-                      AND DATE(pe.created_at) <= {upper}
+                      AND {pe_date_sql}
                       {shop_sql}
                     GROUP BY row_shop, COALESCE(NULLIF(pe.product_id, ''), 'unknown')
                     ORDER BY {order_sql}""",
@@ -1261,8 +1260,7 @@ def _get_product_events(
                         FROM product_events pe
                         LEFT JOIN sessions s ON s.id = pe.session_id
                         WHERE pe.event_type = %s
-                          AND DATE(pe.created_at) >= {threshold}
-                          AND DATE(pe.created_at) <= {upper}
+                          AND {pe_date_sql}
                           {shop_sql}
                         GROUP BY {shop_group_expr}, COALESCE(NULLIF(pe.product_id, ''), 'unknown')
                     ) g""",
@@ -1279,8 +1277,7 @@ def _get_product_events(
                     FROM product_events pe
                     LEFT JOIN sessions s ON s.id = pe.session_id
                     WHERE pe.event_type = %s
-                      AND DATE(pe.created_at) >= {threshold}
-                      AND DATE(pe.created_at) <= {upper}
+                      AND {pe_date_sql}
                       {shop_sql}
                     GROUP BY row_shop, COALESCE(NULLIF(pe.product_id, ''), 'unknown')
                     ORDER BY {order_sql}
@@ -1445,6 +1442,19 @@ def _map_intent(intent):
     return i if i in allowed else "fallback"
 
 
+def _date_bounds_sql(range_: str, start, end, col_expr: str) -> str:
+    """Return an index-friendly (sargable) SQL DATETIME range predicate for col_expr."""
+    if range_ == "custom" and start and end:
+        datetime.strptime(start, "%Y-%m-%d")
+        datetime.strptime(end, "%Y-%m-%d")
+        return f"{col_expr} >= '{start} 00:00:00' AND {col_expr} <= '{end} 23:59:59'"
+    if range_ == "weekly":
+        return f"{col_expr} >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)"
+    if range_ == "monthly":
+        return f"{col_expr} >= DATE_FORMAT(CURDATE(), '%Y-%m-01')"
+    return f"{col_expr} >= CURDATE()"
+
+
 def _bucket_expr(range_: str, start=None, end=None) -> tuple[str, str, str]:
     """Returns (bucket_fmt, lower_bound_sql, upper_bound_sql).
 
@@ -1470,6 +1480,8 @@ def get_overview(range_: str, start=None, end=None, shop=None) -> dict:
     from datetime import datetime, timedelta
 
     bucket_fmt, threshold, upper = _bucket_expr(range_, start, end)
+    sess_date_sql = _date_bounds_sql(range_, start, end, "first_message_at")
+    pe_date_sql = _date_bounds_sql(range_, start, end, "pe.created_at")
     shop_filter = _normalize_shop_filter(shop)
     shop_sql, shop_params = _shop_where_sql(shop_filter, "shop")
     INTENTS = (
@@ -1492,8 +1504,7 @@ def get_overview(range_: str, start=None, end=None, shop=None) -> dict:
         cursor.execute(
             f"""SELECT first_intent as intent, COUNT(*) as cnt
                 FROM sessions
-                WHERE DATE(first_message_at) >= {threshold}
-                  AND DATE(first_message_at) <= {upper}
+                WHERE {sess_date_sql}
                   AND first_intent IS NOT NULL
                   {shop_sql}
                 GROUP BY first_intent""",
@@ -1512,8 +1523,7 @@ def get_overview(range_: str, start=None, end=None, shop=None) -> dict:
                        first_intent as intent,
                        COUNT(*) as cnt
                 FROM sessions
-                WHERE DATE(first_message_at) >= {threshold}
-                  AND DATE(first_message_at) <= {upper}
+                WHERE {sess_date_sql}
                   AND first_intent IS NOT NULL
                   {shop_sql}
                 GROUP BY bucket, first_intent
@@ -1564,8 +1574,7 @@ def get_overview(range_: str, start=None, end=None, shop=None) -> dict:
             f"""SELECT DATE_FORMAT(first_message_at, '{bucket_fmt}') as bucket,
                        COUNT(*) as cnt
                 FROM sessions
-                WHERE DATE(first_message_at) >= {threshold}
-                  AND DATE(first_message_at) <= {upper}
+                WHERE {sess_date_sql}
                   {shop_sql}
                 GROUP BY bucket
                 ORDER BY bucket""",
@@ -1583,8 +1592,7 @@ def get_overview(range_: str, start=None, end=None, shop=None) -> dict:
                        COALESCE(SUM(message_count), 0) as messages,
                        COALESCE(SUM(tokens_total), 0) as tokens_total
                 FROM sessions
-                WHERE DATE(first_message_at) >= {threshold}
-                  AND DATE(first_message_at) <= {upper}
+                WHERE {sess_date_sql}
                 GROUP BY shop_key"""
         )
         store_sess_rows = cursor.fetchall()
@@ -1596,8 +1604,7 @@ def get_overview(range_: str, start=None, end=None, shop=None) -> dict:
                 FROM product_events pe
                 LEFT JOIN sessions s ON s.id = pe.session_id
                 WHERE pe.event_type IN ('add_to_cart', 'view_details')
-                  AND DATE(pe.created_at) >= {threshold}
-                  AND DATE(pe.created_at) <= {upper}
+                  AND {pe_date_sql}
                 GROUP BY shop_key, pe.event_type"""
         )
         store_ev_rows = cursor.fetchall()
@@ -1685,11 +1692,12 @@ def get_sessions_for_bucket(
     q: str = "",
 ):
     bucket_fmt, threshold, upper = _bucket_expr(range_, start, end)
+    sess_date_sql = _date_bounds_sql(range_, start, end, "s.first_message_at")
     shop_filter = _normalize_shop_filter(shop)
     shop_sql, shop_params = _shop_where_sql(shop_filter, "s.shop")
 
     page = max(1, int(page or 1))
-    page_size = min(100, max(1, int(page_size or 20)))
+    page_size = min(100, max(1, int(page_size or 10)))
     sort_norm = str(sort or "latest").strip().lower()
     order_map = {
         "latest": "s.first_message_at DESC, s.id DESC",
@@ -1703,11 +1711,11 @@ def get_sessions_for_bucket(
     where_clauses = []
     params: list = []
     if bucket:
+        where_clauses.append(sess_date_sql)
         where_clauses.append(f"DATE_FORMAT(s.first_message_at, '{bucket_fmt}') = %s")
         params.append(bucket)
     else:
-        where_clauses.append(f"DATE(s.first_message_at) >= {threshold}")
-        where_clauses.append(f"DATE(s.first_message_at) <= {upper}")
+        where_clauses.append(sess_date_sql)
 
     if shop_sql:
         # _shop_where_sql starts with " AND ..."
@@ -1815,7 +1823,9 @@ def get_sessions_for_bucket(
         id_placeholders = ", ".join(["%s"] * len(sess_ids))
 
         cursor.execute(
-            f"SELECT * FROM messages WHERE session_id IN ({id_placeholders}) ORDER BY id",
+            f"""SELECT id, session_id, created_at, user_message, ai_message,
+                       intent, stage, suggestions, products, tokens_input, tokens_output
+                FROM messages WHERE session_id IN ({id_placeholders}) ORDER BY id""",
             tuple(sess_ids),
         )
         msgs_by_sess: dict[str, list] = {}
@@ -2094,7 +2104,7 @@ def get_label_scan_analytics(
             shop_params = (shop_filter, shop_filter)
 
     page = max(1, int(page or 1))
-    page_size = min(100, max(1, int(page_size or 25)))
+    page_size = min(100, max(1, int(page_size or 10)))
     sort_norm = str(sort or "latest").strip().lower()
     order_sql = (
         "ac.created_at ASC, ac.id ASC"
@@ -2106,6 +2116,7 @@ def get_label_scan_analytics(
     brand_norm = str(brand or "all").strip().lower()
     app_norm = str(appliance or "all").strip().lower()
     q_norm = str(q or "").strip().lower()
+    ac_date_sql = _date_bounds_sql(range_, start, end, "ac.created_at")
 
     with get_db() as (conn, cursor):
         cursor.execute(
@@ -2114,8 +2125,7 @@ def get_label_scan_analytics(
                 FROM ai_calls ac
                 LEFT JOIN sessions s ON s.id = ac.session_id
                 WHERE ac.call_type = 'label_scan'
-                  AND DATE(ac.created_at) >= {threshold}
-                  AND DATE(ac.created_at) <= {upper}
+                  AND {ac_date_sql}
                   {shop_sql}
                 ORDER BY {order_sql}""",
             shop_params,

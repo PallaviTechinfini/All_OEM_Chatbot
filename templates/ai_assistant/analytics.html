@@ -353,7 +353,7 @@
         /* ── Store Breakdown Cards ──────────────────────────── */
         .store-cards {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
             gap: 16px;
             margin-bottom: 34px;
         }
@@ -362,7 +362,7 @@
             background: var(--surface);
             border: 1px solid var(--border);
             border-radius: var(--radius);
-            padding: 20px 22px;
+            padding: 18px 20px;
             box-shadow: var(--shadow-xs);
             cursor: pointer;
             transition: transform .2s ease, box-shadow .2s ease, border-color .2s;
@@ -422,19 +422,25 @@
         }
 
         .store-metrics {
-            display: grid;
-            grid-template-columns: repeat(5, 1fr);
-            gap: 8px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 10px 12px;
             padding-top: 12px;
             border-top: 1px dashed var(--border);
         }
 
+        .store-metrics > div {
+            min-width: 0;
+        }
+
         .store-metric-val {
-            font-size: 16px;
+            font-size: 14.5px;
             font-weight: 700;
             font-family: var(--mono);
             color: var(--text);
             font-variant-numeric: tabular-nums;
+            line-height: 1.25;
         }
 
         .store-metric-lbl {
@@ -2835,10 +2841,12 @@
             troubleshooting: {label: "Troubleshooting", color: "#8b5cf6"},
             generic_product: {label: "Generic Product", color: "#f59e0b"},
             fallback: {label: "Fallback", color: "#f43f5e"},
+        };
+        const SESSION_INTENTS = Object.assign({}, INTENTS, {
             order_inquiry: {label: "Order Inquiry", color: "#64748b"},
             support_request: {label: "Support Request", color: "#64748b"},
             howto: {label: "How-To Guide", color: "#64748b"},
-        };
+        });
         const BASE_URL = "{{BASE_URL}}";
         const STORES = {{ ANALYTICS_STORES | tojson }};
 
@@ -2941,7 +2949,7 @@
             if (isNaN(d.getTime())) return "";
             return d.toLocaleString(undefined, {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
         }
-        const ik = k => INTENTS[k] ? k : "fallback";
+        const ik = k => SESSION_INTENTS[k] ? k : "fallback";
 
         /* inline SVG helpers */
         const ico = {
@@ -3044,22 +3052,24 @@
             }).join("");
         }
 
+        let _ovAbort = null, _sessAbort = null, _cartAbort = null, _clickAbort = null;
+
         /* ── dashboard ── */
-        async function loadDashboard(range) {
-            currentRange = range;
-            syncStoreUI();
+        async function loadOverview(range) {
+            if (_ovAbort) try {_ovAbort.abort();} catch (_) { }
+            _ovAbort = new AbortController();
             const subs = {daily: "Hourly breakdown — today", weekly: "Daily breakdown — this week", monthly: "Daily breakdown — this month"};
             subs.custom = customStart === customEnd
                 ? `Hourly breakdown — ${customStart}`
                 : `Daily breakdown — ${customStart} to ${customEnd}`;
             const activeName = document.getElementById("activeStoreLabel").textContent;
             document.getElementById("chartSubLabel").textContent = `${subs[range] || ""} · ${activeName}`;
-            Object.keys(INTENTS).forEach(k => {document.getElementById(`cnt-${k}`).textContent = "—";});
+            Object.keys(INTENTS).forEach(k => {const el = document.getElementById(`cnt-${k}`); if (el) el.textContent = "—";});
             const wrap = document.querySelector(".chart-wrap");
             wrap.classList.toggle("tall", !isHourly());
 
             try {
-                const res = await fetch(`${BASE_URL}/api/analytics/overview?${rangeQS(range)}`);
+                const res = await fetch(`${BASE_URL}/api/analytics/overview?${rangeQS(range)}`, {signal: _ovAbort.signal});
                 const data = await res.json();
                 if (!data || data.status !== "success") return;
 
@@ -3067,20 +3077,29 @@
 
                 const c = data.scenario_counts || {};
                 Object.keys(INTENTS).forEach(k => {
-                    document.getElementById(`cnt-${k}`).textContent = fmt(c[k] || 0);
+                    const el = document.getElementById(`cnt-${k}`);
+                    if (el) el.textContent = fmt(c[k] || 0);
                 });
 
                 renderChart(data.intent_timeseries || {labels: [], series: {}});
+            } catch (e) {
+                if (e && e.name === "AbortError") return;
+                console.error(e);
+            }
+        }
 
-                sessState.page = 1;
-                cartState.page = 1;
-                clickState.page = 1;
-                await Promise.all([
-                    loadSessions(""),
-                    loadCartEvents(range),
-                    loadClickEvents(range),
-                ]);
-            } catch (e) {console.error(e);}
+        async function loadDashboard(range) {
+            currentRange = range;
+            syncStoreUI();
+            sessState.page = 1;
+            cartState.page = 1;
+            clickState.page = 1;
+            await Promise.all([
+                loadOverview(range),
+                loadSessions(""),
+                loadCartEvents(range),
+                loadClickEvents(range),
+            ]);
         }
 
         async function loadCartEvents(range) {
@@ -3091,6 +3110,8 @@
             document.getElementById("cartTableBody").innerHTML =
                 `<tr class="cart-empty-row"><td colspan="5">Loading…</td></tr>`;
 
+            if (_cartAbort) try {_cartAbort.abort();} catch (_) { }
+            _cartAbort = new AbortController();
             try {
                 const qs = new URLSearchParams({
                     page: String(cartState.page),
@@ -3098,7 +3119,7 @@
                     sort: cartState.sort,
                 });
                 if (cartState.q) qs.set("q", cartState.q);
-                const res = await fetch(`${BASE_URL}/api/analytics/cart-events?${rangeQS(range)}&${qs.toString()}`);
+                const res = await fetch(`${BASE_URL}/api/analytics/cart-events?${rangeQS(range)}&${qs.toString()}`, {signal: _cartAbort.signal});
                 const data = await res.json();
                 if (!data || data.status !== "success") throw new Error(data.message || "error");
 
@@ -3145,6 +3166,7 @@
                     loadCartEvents(currentRange);
                 });
             } catch (e) {
+                if (e && e.name === "AbortError") return;
                 console.error("cart-events:", e);
                 document.getElementById("cartTableBody").innerHTML =
                     `<tr class="cart-empty-row"><td colspan="5">Failed to load cart events.</td></tr>`;
@@ -3180,6 +3202,8 @@
             document.getElementById("clickTableBody").innerHTML =
                 `<tr class="cart-empty-row"><td colspan="5">Loading…</td></tr>`;
 
+            if (_clickAbort) try {_clickAbort.abort();} catch (_) { }
+            _clickAbort = new AbortController();
             try {
                 const qs = new URLSearchParams({
                     page: String(clickState.page),
@@ -3187,7 +3211,7 @@
                     sort: clickState.sort,
                 });
                 if (clickState.q) qs.set("q", clickState.q);
-                const res = await fetch(`${BASE_URL}/api/analytics/click-events?${rangeQS(range)}&${qs.toString()}`);
+                const res = await fetch(`${BASE_URL}/api/analytics/click-events?${rangeQS(range)}&${qs.toString()}`, {signal: _clickAbort.signal});
                 const data = await res.json();
                 if (!data || data.status !== "success") throw new Error(data.message || "error");
 
@@ -3234,6 +3258,7 @@
                     loadClickEvents(currentRange);
                 });
             } catch (e) {
+                if (e && e.name === "AbortError") return;
                 console.error("click-events:", e);
                 document.getElementById("clickTableBody").innerHTML =
                     `<tr class="cart-empty-row"><td colspan="5">Failed to load click events.</td></tr>`;
@@ -3364,6 +3389,8 @@
             syncSessionFilterUI();
             const listEl = document.getElementById("sessionList");
             listEl.innerHTML = '<div class="empty-state"><div class="spinner"></div><div>Loading…</div></div>';
+            if (_sessAbort) try {_sessAbort.abort();} catch (_) { }
+            _sessAbort = new AbortController();
             try {
                 const qs = new URLSearchParams({
                     bucket: sessState.bucket || "",
@@ -3383,7 +3410,7 @@
                 if (sessState.q) qs.set("q", sessState.q);
 
                 const url = `${BASE_URL}/api/analytics/chats?${rangeQS(currentRange)}&${qs.toString()}`;
-                const res = await fetch(url);
+                const res = await fetch(url, {signal: _sessAbort.signal});
                 const data = await res.json();
                 currentSessions = data.sessions || [];
                 const total = data.total != null ? data.total : currentSessions.length;
@@ -3392,6 +3419,7 @@
                 const totalPages = data.total_pages || 1;
                 renderSessions(currentSessions, total, page, pageSize, totalPages);
             } catch (e) {
+                if (e && e.name === "AbortError") return;
                 listEl.innerHTML = '<div class="empty-state">Failed to load sessions.</div>';
                 renderPager("sessionsPager", 1, 1, 0, sessState.pageSize, () => {});
             }
@@ -3418,7 +3446,7 @@
                 const stPill = storeBadge(s.shop_label || "Unassigned", s.shop_color);
                 return `
       <div class="session-row" onclick="openModal(${i})">
-        <span class="intent-pill ${k}">${INTENTS[k].label}</span>
+        <span class="intent-pill ${k}">${SESSION_INTENTS[k].label}</span>
         <div class="session-main">
           <div class="session-first-msg" title="${escA(firstMsg)}">${esc(firstMsg) || "(no message)"}</div>
           <div class="session-meta-row">
@@ -3545,7 +3573,7 @@
             const tTot = s.tokens_total || (tIn + tOut);
 
             document.getElementById("modalTitle").innerHTML =
-                `<span class="intent-pill ${k}" style="font-size:10px;vertical-align:middle">${INTENTS[k].label}</span>
+                `<span class="intent-pill ${k}" style="font-size:10px;vertical-align:middle">${SESSION_INTENTS[k].label}</span>
     ${storeBadge(s.shop_label || "Unassigned", s.shop_color)}
     <span style="font-family:var(--mono);font-size:13px">${s.session_id.slice(0, 8)}…</span>`;
             document.getElementById("modalSub").textContent = `${fmtTime(s.first_message_at)}  →  ${fmtTime(s.last_message_at)}`;

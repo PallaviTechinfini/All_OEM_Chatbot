@@ -694,6 +694,34 @@
         const entityChips = document.getElementById("entity-chips");
         let _activeSessionToken = 0;
         let _partsAutoOpened = false;   // left panel auto-opens once per search
+        function pfParentOrigin() {
+            try {
+                if (document.referrer) return new URL(document.referrer).origin;
+            } catch (_) { }
+            try {
+                if (ACTIVE_STORE_URL) return new URL(ACTIVE_STORE_URL).origin;
+            } catch (_) { }
+            return "*";
+        }
+        function pfPostToParent(payload) {
+            if (window.parent === window) return;   // not inside an iframe
+            try {
+                window.parent.postMessage(
+                    Object.assign({source: "partfinder", shop: ACTIVE_SHOP || ""}, payload),
+                    pfParentOrigin()
+                );
+            } catch (e) {console.error("postMessage error:", e);}
+        }
+        let _pfUploadClickText = "upload a photo";
+        let _pfUploadSection = "chat input";   // default = Scan button beside the message box
+        let _pfFromOpenUpload = false;
+        function pfOpenUpload(section, clickText) {
+            _pfUploadSection = section || "chat input";
+            _pfUploadClickText = clickText || "upload a photo";
+            _pfFromOpenUpload = true;
+            const sb = document.getElementById("scan-btn");
+            if (sb) sb.click();
+        }
 
         function partsCount() {
             const el = document.getElementById("final-count");
@@ -724,11 +752,12 @@
         const welcomeTypeBtn = document.getElementById("welcome-type-btn");
         const welcomeDescribeBtn = document.getElementById("welcome-describe-btn");
         if (welcomeScanBtn) welcomeScanBtn.addEventListener("click", () => {
-            const sb = document.getElementById("scan-btn");
-            if (sb) sb.click();
+            pfPostToParent({type: "part_finder_interaction", click_text: "upload a photo"});
+            pfOpenUpload("welcome screen", "upload a photo");
         });
         const welcomeOrderBtn = document.getElementById("welcome-order-btn");
         if (welcomeOrderBtn) welcomeOrderBtn.addEventListener("click", () => {
+            pfPostToParent({type: "part_order_help_click"});
             const orderUrl = (SUPPORT_CONTACT_INFO && SUPPORT_CONTACT_INFO.order_url) || "";
             if (orderUrl) window.open(orderUrl, "_blank", "noopener");
         });
@@ -776,9 +805,9 @@
         }
         function detectActiveShop() {
             const qp = new URLSearchParams(window.location.search).get("shop");
-            if (qp) return resolveShopKey(qp);
+            if (qp) return resolveShopKey(qp) || resolveShopKey(DEFAULT_SHOP) || String(DEFAULT_SHOP || "").trim().toLowerCase();
             if (window.Shopify && window.Shopify.shop) {
-                return resolveShopKey(window.Shopify.shop);
+                return resolveShopKey(window.Shopify.shop) || resolveShopKey(DEFAULT_SHOP) || "";
             }
             const byHost = resolveShopKey(window.location.hostname);
             if (byHost) return byHost;
@@ -789,7 +818,7 @@
                     if (byRef) return byRef;
                 }
             } catch (_) {}
-            return resolveShopKey(DEFAULT_SHOP);
+            return resolveShopKey(DEFAULT_SHOP) || String(DEFAULT_SHOP || "").trim().toLowerCase();
         }
         const ACTIVE_SHOP = detectActiveShop();
         const ACTIVE_SHOP_NAME = {{ACTIVE_SHOP_NAME | default ("") | tojson }};
@@ -1286,7 +1315,10 @@
                     <button type="button" class="pf-w-btn pf-w-btn--ghost" data-act="where"><i class="pf-ic pf-ic--info" style="--s:18px" aria-hidden="true"></i><span>Where’s the label?</span></button>
                 </div>`;
 
-            card.querySelector('[data-act="scan"]').onclick = () => {const sb = document.getElementById("scan-btn"); if (sb) sb.click();};
+            card.querySelector('[data-act="scan"]').onclick = () => {
+                pfPostToParent({type: "part_finder_interaction", click_text: "scan"});
+                pfOpenUpload("scan label card", "upload a photo");
+            };
             card.querySelector('[data-act="type"]').onclick = () => {
                 const inp = document.getElementById("chat-input");
                 if (inp) inp.focus();
@@ -1750,7 +1782,7 @@
             const btn = document.createElement("button");
             btn.type = "button";
             btn.className = "chat-suggestion-btn";
-            btn.style.cssText = "background:var(--accent);color:white;border-color:var(--accent);";
+            btn.style.cssText = "background:var(--accent);color:var(--fg-blue-ink, #fff);border-color:var(--accent);";
             btn.textContent = "💬 Contact Support";
             btn.onclick = () => window.open(url, "_blank", "noopener");
             row.appendChild(btn);
@@ -3538,7 +3570,10 @@
                 scanBtnEl.type = "button";
                 scanBtnEl.className = "qcard-scan-btn";
                 scanBtnEl.textContent = "Scan the label";
-                scanBtnEl.onclick = () => {const sb = document.getElementById("scan-btn"); if (sb) sb.click();};
+                scanBtnEl.onclick = () => {
+                    pfPostToParent({type: "part_finder_interaction", click_text: "scan"});
+                    pfOpenUpload("model question card", "upload a photo");
+                };
                 scanRow.appendChild(scanBtnEl);
                 if (!_popularModels.length) body.appendChild(scanRow);   // popular models shown: no Scan button here (left panel has it)
 
@@ -3642,7 +3677,8 @@
                     card.querySelectorAll("button").forEach(x => x.disabled = true);
                     sendMessage(`Switch to the ${mm.model_appliance}: ${mm.model}`);
                 } else {
-                    const sb = document.getElementById("scan-btn"); if (sb) sb.click();
+                    pfPostToParent({type: "part_finder_interaction", click_text: "scan"});
+                    pfOpenUpload("model mismatch banner", "upload a photo");
                 }
             }));
 
@@ -3743,7 +3779,7 @@
                             const btn = document.createElement("button");
                             btn.className = "chat-suggestion-btn";
                             if (opt.toLowerCase().includes("yes") || opt.toLowerCase().includes("start fresh"))
-                                btn.style.cssText = "background:var(--accent);color:white;border-color:var(--accent);";
+                                btn.style.cssText = "background:var(--accent);color:var(--fg-blue-ink, #fff);border-color:var(--accent);";
                             else if (opt.toLowerCase().includes("no") || opt.toLowerCase().includes("keep"))
                                 btn.style.cssText = "color:var(--fg-muted);border-color:var(--border);";
                             btn.innerText = opt;
@@ -4346,8 +4382,28 @@
         }
 
         /* ========================= FORM SUBMIT ========================= */
+        let _pfSubmitMethod = "enter";
+        if (chatInput) {
+            chatInput.addEventListener("keydown", (e) => {
+                if (e.key === "Enter") _pfSubmitMethod = "enter";
+            });
+        }
+        if (sendBtn) {
+            ["pointerdown", "mousedown"].forEach(evt => {
+                sendBtn.addEventListener(evt, () => {_pfSubmitMethod = "send_button";});
+            });
+        }
         chatForm.addEventListener("submit", (e) => {
             e.preventDefault();
+            const submittedText = (chatInput.value || "").trim();
+            if (submittedText) {
+                pfPostToParent({
+                    type: "part_finder_message_submit",
+                    query: submittedText,
+                    submit_method: _pfSubmitMethod || "enter"
+                });
+            }
+            _pfSubmitMethod = "enter";
 
             if (_qAwaitingOther && _qResolveCurrent) {
                 const text = chatInput.value.trim();
@@ -4365,13 +4421,29 @@
 
         /* ========================= SCAN APPLIANCE LABEL ========================= */
         scanBtn.addEventListener("click", () => {
-            if (isTyping || scanBtn.disabled) return;
+            if (isTyping || scanBtn.disabled) {
+                _pfFromOpenUpload = false;
+                return;
+            }
+            if (!_pfFromOpenUpload) {
+                _pfUploadSection = "chat input";
+                _pfUploadClickText = "upload a photo";
+                pfPostToParent({type: "part_finder_interaction", click_text: "scan"});
+            }
+            _pfFromOpenUpload = false;
             scanImageInput.click();
         });
         scanImageInput.addEventListener("change", async () => {
             const file = scanImageInput.files[0];
             scanImageInput.value = "";
             if (!file) return;
+            pfPostToParent({
+                type: "part_finder_uploaded",
+                click_text: _pfUploadClickText || "upload a photo",
+                upload_section: _pfUploadSection || "chat input"
+            });
+            _pfUploadSection = "chat input";
+            _pfUploadClickText = "upload a photo";
 
             // Hide welcome screen if visible
             const pfWelcome = document.getElementById("pf-welcome");
@@ -4863,7 +4935,10 @@
         (function () {
             const $ = id => document.getElementById(id);
             const phone = $("welcome-phone-btn");
-            if (phone) phone.addEventListener("click", () => {const sb = $("scan-btn"); if (sb) sb.click();});
+            if (phone) phone.addEventListener("click", () => {
+                pfPostToParent({type: "part_finder_interaction", click_text: "use my phone"});
+                pfOpenUpload("welcome screen", "use my phone");
+            });
             const tryChips = $("pf-try-chips");
             if (tryChips) {
                 tryChips.addEventListener("click", (e) => {
@@ -5669,7 +5744,10 @@
                         </div>
                     </div>`;
                 el.querySelectorAll("[data-pfx]").forEach(b => b.addEventListener("click", () => {
-                    if (b.dataset.pfx === "scan") {const sb = document.getElementById("scan-btn"); if (sb) sb.click();}
+                    if (b.dataset.pfx === "scan") {
+                        pfPostToParent({type: "part_finder_interaction", click_text: "scan"});
+                        pfOpenUpload("preview causes panel", "upload a photo");
+                    }
                     else {const inp = document.getElementById("chat-input"); if (inp) inp.focus();}
                 }));
             }

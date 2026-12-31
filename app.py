@@ -3509,11 +3509,22 @@ def _chat_core():
     #     pulled back into troubleshooting. Replies with the contact-page URL and
     #     leaves memory untouched, so the earlier conversation can carry on.
     # -----------------------------------------------------------------------
+    _sup_store_name = get_shop_display_name() if Config.has_active_shop() else ""
     if not _is_label_scan_message and is_support_request_ai(
-        user_message, session_id=session_id
+        user_message,
+        previous_reply=(session.get("last_reply_text") or "")[:250],
+        store_name=_sup_store_name,
+        session_id=session_id,
     ):
-        logger.info("Support request detected — sending contact page URL.")
-        _sup_text = support_redirect_reply()
+        logger.info("Support request detected — sending store support contact details.")
+        _sup_contact = Config.get_support_contact() if Config.has_active_shop() else {}
+        _sup_text = support_redirect_reply(
+            user_message,
+            store_name=_sup_store_name,
+            support_contact=_sup_contact,
+            session_id=session_id,
+        )
+        session["last_reply_text"] = _sup_text[:600]
         _save_turn(_sup_text, "support_request", [], [], suggestions=[])
         return jsonify(
             {
@@ -3524,7 +3535,7 @@ def _chat_core():
                 "products": [],
                 "ai_suggestions": [],
                 "entities": memory.get("entities") or {},
-                "support_url": f"{Config.get_shopify_config()['public_url']}/pages/contact",
+                "support_url": _sup_contact.get("url") or "",
             }
         )
 
@@ -7856,6 +7867,21 @@ def _parse_shop_arg() -> str | None:
     return Config.resolve_shop_key(raw, apply_override=False) or raw
 
 
+def _parse_pagination_args(default_size: int = 20, max_size: int = 100) -> tuple[int, int]:
+    """Parse safe positive (page, page_size) query args for analytics tables."""
+    try:
+        page = max(1, int(request.args.get("page") or 1))
+    except (TypeError, ValueError):
+        page = 1
+    try:
+        raw_size = request.args.get("page_size")
+        page_size = int(raw_size) if raw_size is not None else default_size
+        page_size = min(max_size, max(1, page_size))
+    except (TypeError, ValueError):
+        page_size = default_size
+    return page, page_size
+
+
 @app.route("/api/analytics/overview", methods=["GET"])
 @analytics_login_required
 def analytics_overview():
@@ -7891,12 +7917,35 @@ def analytics_chats():
     range_, start, end = _parse_range_args()
     bucket = request.args.get("bucket", "")
     shop = _parse_shop_arg()
+    page, page_size = _parse_pagination_args(default_size=20, max_size=100)
+    sort = (request.args.get("sort") or "latest").strip().lower()
+    raw_gt = request.args.get("min_messages_gt")
     try:
-        sessions = db.get_sessions_for_bucket(range_, bucket, start, end, shop=shop)
-        return jsonify({"sessions": sessions})
+        min_messages_gt = int(raw_gt) if raw_gt not in (None, "", "all") else None
+    except (TypeError, ValueError):
+        min_messages_gt = None
+    intent = (request.args.get("intent") or "").strip().lower() or None
+    activity = (request.args.get("activity") or "").strip().lower() or None
+    q = (request.args.get("q") or "").strip()
+    try:
+        result = db.get_sessions_for_bucket(
+            range_,
+            bucket,
+            start,
+            end,
+            shop=shop,
+            page=page,
+            page_size=page_size,
+            sort=sort,
+            min_messages_gt=min_messages_gt,
+            intent=intent,
+            activity=activity,
+            q=q,
+        )
+        return jsonify(result)
     except Exception as exc:
         logger.error(f"Analytics chats error: {exc}")
-        return jsonify({"sessions": [], "error": str(exc)}), 500
+        return jsonify({"sessions": [], "total": 0, "page": 1, "page_size": page_size, "total_pages": 1, "error": str(exc)}), 500
 
 
 @app.route("/api/analytics/cart-events", methods=["GET"])
@@ -7904,8 +7953,20 @@ def analytics_chats():
 def analytics_cart_events():
     range_, start, end = _parse_range_args()
     shop = _parse_shop_arg()
+    page, page_size = _parse_pagination_args(default_size=10, max_size=100)
+    sort = (request.args.get("sort") or "most_clicks").strip().lower()
+    q = (request.args.get("q") or "").strip()
     try:
-        data = db.get_cart_events(range_, start, end, shop=shop)
+        data = db.get_cart_events(
+            range_,
+            start,
+            end,
+            shop=shop,
+            page=page,
+            page_size=page_size,
+            sort=sort,
+            q=q,
+        )
         return jsonify(data)
     except Exception as exc:
         logger.error(f"Analytics cart-events error: {exc}")
@@ -7917,8 +7978,20 @@ def analytics_cart_events():
 def analytics_click_events():
     range_, start, end = _parse_range_args()
     shop = _parse_shop_arg()
+    page, page_size = _parse_pagination_args(default_size=10, max_size=100)
+    sort = (request.args.get("sort") or "most_clicks").strip().lower()
+    q = (request.args.get("q") or "").strip()
     try:
-        data = db.get_click_events(range_, start, end, shop=shop)
+        data = db.get_click_events(
+            range_,
+            start,
+            end,
+            shop=shop,
+            page=page,
+            page_size=page_size,
+            sort=sort,
+            q=q,
+        )
         return jsonify(data)
     except Exception as exc:
         logger.error(f"Analytics click-events error: {exc}")
@@ -8040,8 +8113,28 @@ def label_scan_analytics_logout():
 def analytics_label_scans():
     range_, start, end = _parse_range_args()
     shop = _parse_shop_arg()
+    page, page_size = _parse_pagination_args(default_size=25, max_size=100)
+    sort = (request.args.get("sort") or "latest").strip().lower()
+    status = (request.args.get("status") or "all").strip().lower()
+    source = (request.args.get("source") or "all").strip().lower()
+    brand = (request.args.get("brand") or "all").strip()
+    appliance = (request.args.get("appliance") or "all").strip()
+    q = (request.args.get("q") or "").strip()
     try:
-        data = db.get_label_scan_analytics(range_, start, end, shop=shop)
+        data = db.get_label_scan_analytics(
+            range_,
+            start,
+            end,
+            shop=shop,
+            page=page,
+            page_size=page_size,
+            sort=sort,
+            status=status,
+            source=source,
+            brand=brand,
+            appliance=appliance,
+            q=q,
+        )
         return jsonify({"status": "success", **data})
     except Exception as exc:
         logger.error(f"Label scan analytics error: {exc}")

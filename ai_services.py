@@ -431,35 +431,49 @@ Return ONLY valid JSON, no markdown fences: {{"response": ""}}"""
 SUPPORT_URL = "https://genuinereplacementparts.com/pages/contact"
 
 
-def is_support_request_ai(user_message: str, *, session_id: str | None = None) -> bool:
-    """AI check: is the customer asking to reach the support team / a human?
-    Runs on every message BEFORE the other flows. On any failure returns False,
-    so the normal chat flow is unchanged."""
-    prompt = f"""You are a strict classifier for the chat of Genuine Replacement Parts, an online appliance parts store.
+def is_support_request_ai(
+    user_message: str,
+    *,
+    previous_reply: str = "",
+    store_name: str = "",
+    session_id: str | None = None,
+) -> bool:
+    """AI check: is the customer asking for the support team, a human, or store contact details?
+    Runs on every message BEFORE the other flows. On any failure returns False."""
+    shop_label = (store_name or "our online parts store").strip()
+    prev_ctx = (
+        f'\nPrevious bot reply: "{previous_reply[:250]}"'
+        if (previous_reply or "").strip()
+        else ""
+    )
+    prompt = f"""You are a classifier for the chat of {shop_label}, an online parts store.{prev_ctx}
 
 Customer message: "{user_message}"
 
-Question: did the customer EXPLICITLY ask to contact / talk to the store's support team, customer service, or a real person?
+Question: did the customer ask to contact / talk to the store's support team, customer service, a real person, OR ask for the store's phone/mobile number, email/mail, or contact details?
 
-DEFAULT ANSWER IS FALSE. Answer true ONLY if the message itself clearly contains a request for human help or contact details, in any language, for example:
-- "I want to talk to a person", "connect me to support", "customer service please", "call me", "transfer me to an agent"
-- "what is your support number / email / contact page?"
-- "that means you have no support team, why don't you give a support number?"
+Answer true when the message (even with typos or short phrasing) asks for:
+- Human help / customer care / support / agent: "I want to talk to a person", "i want to coantact support", "contact support", "customer service please", "call me", "transfer me to an agent"
+- Store phone, mobile, email, mail, or contact info: "what is your support number / email / contact page?", "give mail and mobile number of store", "mobil and mail", "phone and email", "email id", "mobile number"
+- Complaints about missing support info: "why don't you give a support number?"
 
 Answer false for EVERYTHING else, including:
 - Any appliance problem or symptom, even if the customer does not mention a part or model: "refrigerator is not cooling", "dishwasher is grinding", "washer won't drain", "dryer not heating", "ice maker not working", "my oven is broken", "it is leaking"
 - Part searches, part numbers, model numbers, brands, appliance names, compatibility or how-to questions
 - Order, tracking, return or refund questions (another flow handles those)
-- Words like "support" or "contact" used as part names ("support bracket", "drum support", "door contact switch")
-- Short answers to the chatbot's questions, greetings, thanks, or annoyance at the chatbot without asking for a person
-- Messages where you are unsure. An appliance problem is NEVER a support request by itself.
+- Words like "support" or "contact" used as part names ("support bracket", "drum support", "door contact switch", "hood support control")
+- Short answers to the chatbot's part questions, greetings, thanks, or annoyance without asking for support/contact details
 
 Examples:
 "Refrigerator is not cooling" -> false
 "my fridge stopped working, what part do I need" -> false
 "LG dishwasher grinding noise" -> false
 "I don't have the model number" -> false
+"Hood Support Control" -> false
 "contact support" -> true
+"i want to coantact support" -> true
+"give mail and mobile number of store" -> true
+"mobil and mail" -> true
 "I need to speak to someone" -> true
 "give me your phone number" -> true
 
@@ -474,13 +488,62 @@ Return ONLY valid JSON, no markdown: {{"wants_support": true}} or {{"wants_suppo
     return isinstance(result, dict) and result.get("wants_support") is True
 
 
-def support_redirect_reply() -> str:
-    """Fixed reply; the Contact Support button (frontend) carries the link."""
-    return (
-        "Of course! Our support team is happy to help. "
-        "Tap the button below to contact them.\n\n"
-        "You're welcome to keep asking me about parts or troubleshooting anytime."
+def support_redirect_reply(
+    user_message: str = "",
+    *,
+    store_name: str = "",
+    support_contact: dict | None = None,
+    session_id: str | None = None,
+) -> str:
+    """AI-generated friendly support reply using only the active store's real .env contact info."""
+    sc = dict(support_contact or {})
+    phone = str(sc.get("phone") or "").strip()
+    email = str(sc.get("email") or "").strip()
+    url = str(sc.get("url") or "").strip()
+    shop_label = (store_name or "our store").strip()
+
+    facts = [f"Store name: {shop_label}"]
+    if phone:
+        facts.append(f"Phone: {phone}")
+    if email:
+        facts.append(f"Email: {email}")
+    if url:
+        facts.append(f"Contact page URL: {url} (a 'Contact Support' button is shown below the message)")
+
+    prompt = (
+        f"You are a helpful parts assistant for {shop_label}.\n"
+        f"Customer message: \"{user_message}\"\n\n"
+        "Verified store support details:\n"
+        + "\n".join(f"- {f}" for f in facts)
+        + "\n\nRules:\n"
+        "- Answer the customer's exact request directly in a warm, concise, human tone.\n"
+        "- Use ONLY the verified phone, email, and contact info listed above. Never invent, guess, or alter any phone, email, or URL.\n"
+        "- Whenever Phone and/or Email are listed above, include them clearly in your reply (especially if the customer asked for mail, email, mobile, phone, or contact info).\n"
+        "- If a Contact page URL is listed, briefly note they can also tap the Contact Support button below.\n"
+        "- Invite them to keep asking about parts or troubleshooting anytime.\n"
+        "- Plain short text (no markdown headers, no bullet spam; 2-4 short lines max).\n"
+        'Return JSON only: {"response": "..."}'
     )
+    result = _call_openai(
+        prompt,
+        model="gpt-4o-mini",
+        temperature=0.2,
+        session_id=session_id,
+        call_type="support_reply",
+    )
+    text = (result or {}).get("response") if isinstance(result, dict) else ""
+    if text and str(text).strip():
+        return str(text).strip()
+
+    lines = [f"Of course! Here is how you can reach {shop_label} support:"]
+    if phone:
+        lines.append(f"Phone: {phone}")
+    if email:
+        lines.append(f"Email: {email}")
+    if url:
+        lines.append("You can also tap the button below to open our contact page.")
+    lines.append("You're welcome to keep asking me about parts or troubleshooting anytime.")
+    return "\n\n".join(lines)
 
 
 

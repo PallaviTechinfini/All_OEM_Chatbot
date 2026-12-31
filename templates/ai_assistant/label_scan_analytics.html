@@ -1276,7 +1276,7 @@
         let currentRange = "daily", customStart = "", customEnd = "";
         let statusFilter = "all", siteFilter = "all";
         let sortOrder = "latest", sourceFilter = "all", brandFilter = "all", applianceFilter = "all", searchQuery = "";
-        let currentPage = 1, pageSize = 10;
+        let currentPage = 1, pageSize = 10, _scanAbort = null;
 
         const fmt = n => (n == null ? "—" : Number(n).toLocaleString());
         const esc = s => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -1489,6 +1489,8 @@
             document.getElementById("scanRangeLabel").textContent = `Period: ${labels[range] || range}`;
             document.getElementById("scanTableBody").innerHTML = `<tr class="empty-row"><td colspan="9">Loading…</td></tr>`;
 
+            if (_scanAbort) try {_scanAbort.abort();} catch (_) {}
+            _scanAbort = new AbortController();
             try {
                 const qs = new URLSearchParams({
                     page: String(currentPage),
@@ -1502,7 +1504,7 @@
                 if (siteFilter && siteFilter !== "all") qs.set("shop", siteFilter);
                 if (searchQuery) qs.set("q", searchQuery);
 
-                const res = await fetch(`${BASE_URL}/api/analytics/label-scans?${rangeQS(range)}&${qs.toString()}`);
+                const res = await fetch(`${BASE_URL}/api/analytics/label-scans?${rangeQS(range)}&${qs.toString()}`, {signal: _scanAbort.signal});
                 const data = await res.json();
                 if (!data || data.status !== "success") throw new Error(data.message || "Failed");
 
@@ -1523,6 +1525,7 @@
                 renderRows(scans, page, size);
                 renderPager(page, totalPages, totalFiltered, size);
             } catch (e) {
+                if (e && e.name === "AbortError") return;
                 console.error("label-scans:", e);
                 document.getElementById("scanTableBody").innerHTML =
                     `<tr class="empty-row"><td colspan="9">Failed to load label scan analytics.</td></tr>`;

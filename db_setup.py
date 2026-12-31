@@ -232,6 +232,41 @@ def _ensure_ai_calls_columns(cursor) -> None:
             logger.info("Migration: added index '%s' on 'ai_calls'.", idx_name)
 
 
+def _ensure_analytics_indexes(cursor) -> None:
+    """Idempotently add indexes on existing tables used by analytics queries."""
+    cursor.execute(
+        """
+        SELECT TABLE_NAME, INDEX_NAME
+        FROM INFORMATION_SCHEMA.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME IN ('sessions', 'ai_calls', 'product_events')
+        """
+    )
+    existing: set[tuple[str, str]] = set()
+    for row in cursor.fetchall() or []:
+        tname = row["TABLE_NAME"] if isinstance(row, dict) else row[0]
+        iname = row["INDEX_NAME"] if isinstance(row, dict) else row[1]
+        existing.add((str(tname).lower(), str(iname).lower()))
+
+    specs = (
+        ("sessions", "idx_sessions_first_msg", "(`first_message_at`)"),
+        ("sessions", "idx_sessions_shop_first", "(`shop`, `first_message_at`)"),
+        ("ai_calls", "idx_ai_calls_type_created", "(`call_type`, `created_at`)"),
+        ("ai_calls", "idx_ai_calls_session", "(`session_id`)"),
+        ("product_events", "idx_pe_type_created", "(`event_type`, `created_at`)"),
+        ("product_events", "idx_pe_created", "(`created_at`)"),
+        ("product_events", "idx_pe_session", "(`session_id`)"),
+    )
+    for table, idx_name, cols_sql in specs:
+        if (table.lower(), idx_name.lower()) in existing:
+            continue
+        try:
+            cursor.execute(f"ALTER TABLE `{table}` ADD INDEX `{idx_name}` {cols_sql}")
+            logger.info("Migration: added index '%s' on '%s'.", idx_name, table)
+        except mysql.connector.Error as exc:
+            logger.warning("Index '%s' on '%s' skipped (%s).", idx_name, table, exc)
+
+
 def ensure_tables(cursor) -> tuple[list[str], list[str]]:
     """Check each required table; create only those that do not exist.
 
@@ -263,6 +298,7 @@ def ensure_tables(cursor) -> tuple[list[str], list[str]]:
 
     _ensure_shop_columns(cursor)
     _ensure_ai_calls_columns(cursor)
+    _ensure_analytics_indexes(cursor)
     return created_tables, existing_tables
 
 
@@ -294,7 +330,7 @@ def setup_database(
     conn = mysql.connector.connect(
         host=db_host, user=db_user, password=db_pass, database=db_name
     )
-    cursor = conn.cursor(dictionary=True)
+    cursor = conn.cursor(dictionary=True, buffered=True)
     try:
         created_tables, existing_tables = ensure_tables(cursor)
         conn.commit()

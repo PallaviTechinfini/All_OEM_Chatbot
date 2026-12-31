@@ -7917,7 +7917,7 @@ def analytics_chats():
     range_, start, end = _parse_range_args()
     bucket = request.args.get("bucket", "")
     shop = _parse_shop_arg()
-    page, page_size = _parse_pagination_args(default_size=20, max_size=100)
+    page, page_size = _parse_pagination_args(default_size=10, max_size=100)
     sort = (request.args.get("sort") or "latest").strip().lower()
     raw_gt = request.args.get("min_messages_gt")
     try:
@@ -8113,7 +8113,7 @@ def label_scan_analytics_logout():
 def analytics_label_scans():
     range_, start, end = _parse_range_args()
     shop = _parse_shop_arg()
-    page, page_size = _parse_pagination_args(default_size=25, max_size=100)
+    page, page_size = _parse_pagination_args(default_size=10, max_size=100)
     sort = (request.args.get("sort") or "latest").strip().lower()
     status = (request.args.get("status") or "all").strip().lower()
     source = (request.args.get("source") or "all").strip().lower()

@@ -1225,8 +1225,8 @@
                 <div class="filter-group">
                     <span class="filter-lbl">Per Page</span>
                     <select class="filter-select" id="pageSizeSelect" aria-label="Rows per page">
-                        <option value="10">10</option>
-                        <option value="25" selected>25</option>
+                        <option value="10" selected>10</option>
+                        <option value="25">25</option>
                         <option value="50">50</option>
                         <option value="100">100</option>
                     </select>
@@ -1276,7 +1276,7 @@
         let currentRange = "daily", customStart = "", customEnd = "";
         let statusFilter = "all", siteFilter = "all";
         let sortOrder = "latest", sourceFilter = "all", brandFilter = "all", applianceFilter = "all", searchQuery = "";
-        let currentPage = 1, pageSize = 25;
+        let currentPage = 1, pageSize = 10;
 
         const fmt = n => (n == null ? "—" : Number(n).toLocaleString());
         const esc = s => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
